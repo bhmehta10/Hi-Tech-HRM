@@ -88,12 +88,35 @@ chmod 600 .env
 echo "$BRANCH" > .deploy-branch
 
 log "Installing nightly backup and automatic updates"
-cat > /etc/cron.d/hrm <<CRON
-# Hi-Tech HRM: database backup at 02:30 IST, update check every 10 minutes.
-30 2 * * * root $APP_DIR/deploy/backup.sh >> /var/log/hrm-backup.log 2>&1
-*/10 * * * * root $APP_DIR/deploy/auto-update.sh >> /var/log/hrm-update.log 2>&1
-CRON
-chmod 644 /etc/cron.d/hrm
+# systemd timers, not cron: cron refuses to run root's jobs while the root password is
+# expired, which is the state of every new DigitalOcean droplet created with a password.
+rm -f /etc/cron.d/hrm
+unit() { # name, description, script, schedule lines
+  cat > "/etc/systemd/system/$1.service" <<UNIT
+[Unit]
+Description=$2
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStart=$APP_DIR/deploy/$3
+StandardOutput=append:/var/log/$1.log
+StandardError=append:/var/log/$1.log
+UNIT
+  cat > "/etc/systemd/system/$1.timer" <<UNIT
+[Unit]
+Description=$2
+[Timer]
+$4
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+}
+unit hrm-backup "Hi-Tech HRM nightly database backup (02:30 IST)" backup.sh "OnCalendar=*-*-* 02:30:00"
+unit hrm-update "Hi-Tech HRM update check (every 10 minutes)" auto-update.sh "OnBootSec=5min
+OnUnitActiveSec=10min"
+systemctl daemon-reload
 
 log "Building and starting (first build takes about 5-10 minutes)"
 "$APP_DIR/deploy/deploy.sh"
@@ -114,5 +137,6 @@ Biometric device (Menu > Comm. > Cloud Server Setting / ADMS):
   HTTPS / Proxy:  off
 INFO
 chmod 600 /root/hrm-first-login.txt
+systemctl enable --now hrm-backup.timer hrm-update.timer >/dev/null 2>&1
 log "Done."
 cat /root/hrm-first-login.txt

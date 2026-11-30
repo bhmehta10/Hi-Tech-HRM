@@ -64,6 +64,7 @@ while attached, avoids that).
 - **Updates are automatic.** Every 10 minutes the server checks the `main` branch on GitHub.
   When something new is merged it builds the new version and switches over only if the build
   succeeds. Log: `/var/log/hrm-update.log`.
+  Check the timers with `systemctl list-timers 'hrm-*'`.
 - **Backups**: nightly at 02:30 IST into `/opt/hrm/backups` (last 14 days kept).
   Log: `/var/log/hrm-backup.log`.
 - **Settings and passwords** live in `/opt/hrm/.env` on the server (never in GitHub).

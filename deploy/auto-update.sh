@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Called by cron every 10 minutes: if the branch on GitHub has new commits, deploy them.
+# Called by a systemd timer every 10 minutes: if the branch on GitHub has new commits, deploy them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 exec 9>/var/lock/hrm-deploy.lock

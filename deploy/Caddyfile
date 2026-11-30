@@ -1,0 +1,41 @@
+# Caddy: the front door of the server.
+#
+#  - Web portal: HTTPS on {$DOMAIN}, certificate from Let's Encrypt, renewed automatically.
+#  - Biometric devices: plain HTTP on port 80 (and 8081 for older settings), /iclock/* only.
+#    eSSL / ZKTeco firmware cannot do HTTPS and does not follow redirects, so this path
+#    must never be redirected.
+#  - Any other plain-HTTP request is redirected to the HTTPS portal.
+{
+	# Caddy's own HTTP->HTTPS redirect would catch /iclock too; the http:// block below
+	# does the redirect itself, skipping /iclock. Let's Encrypt checks are unaffected.
+	auto_https disable_redirects
+}
+
+(app) {
+	reverse_proxy app:3000
+}
+
+{$DOMAIN} {
+	encode gzip
+	import app
+}
+
+# Port 80, for every host name (the domain or the bare server IP).
+http:// {
+	handle /iclock/* {
+		import app
+	}
+	handle {
+		redir https://{$DOMAIN}{uri} 308
+	}
+}
+
+# Port 8081: the port devices used with the first setup. Devices only.
+:8081 {
+	handle /iclock/* {
+		import app
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

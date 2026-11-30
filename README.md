@@ -17,7 +17,7 @@ Product plan and roadmap: see the Hi-Tech HRM spec document.
 ## How it works
 
 ```
-eSSL device --(HTTP push, port 8081)--> /iclock/cdata --> RawPunch (stored unchanged)
+eSSL device --(HTTP push, port 80)--> /iclock/cdata --> RawPunch (stored unchanged)
                                                              |
                               scheduler (every 15 min) ------+--> AttendanceDay (status per employee per day)
                                                                        |
@@ -31,28 +31,30 @@ The attendance rules live in `src/lib/domain/attendance.ts` as a pure function w
 
 ## Running it
 
-You need a machine that stays on and that the devices can reach: a small cloud server in India
-(around ₹500–1,500/month) or an always-on office PC. Install Docker, then:
+Production runs on one small server with Docker: PostgreSQL, the app, and Caddy in front.
+Caddy serves the portal over HTTPS (Let's Encrypt) and keeps the device path `/iclock/*` on plain
+HTTP, ports 80 and 8081, because eSSL firmware cannot do HTTPS.
+
+Hosting on DigitalOcean (Bangalore), with a one-shot setup script, nightly backups and automatic
+updates from `main`: see **[deploy/README.md](deploy/README.md)**.
+
+On a server that already has Docker:
 
 ```bash
-cp .env.example .env          # fill in SESSION_SECRET, POSTGRES_PASSWORD, ADMIN_PASSWORD
-docker compose up -d --build
-docker compose exec app npx tsx prisma/seed.ts   # creates shift, leave types, admin login
+cp .env.example .env          # set DOMAIN, SESSION_SECRET, POSTGRES_PASSWORD, ADMIN_PASSWORD
+./deploy/deploy.sh            # builds, starts, creates the shift, leave types and admin login
 ```
 
-Open `http://<server>/` and sign in with `ADMIN` and your `ADMIN_PASSWORD`. Then, in **Setup**:
+Open `https://<DOMAIN>/` and sign in with `ADMIN` and your `ADMIN_PASSWORD`. Then, in **Setup**:
 check the General shift, add holidays and departments, and add each device's serial number.
 In **Employees**, add staff with their device user ID (the number they are enrolled under on the
 eSSL device). Use **Setup → Leave balance adjustment** for opening balances.
 
-Put HTTPS in front of port 80 (for example with Caddy) before staff use it outside the office,
-then set `COOKIE_SECURE=true`. Leave port 8081 as plain HTTP for the devices, since most eSSL
-firmware cannot do HTTPS.
-
 ## Connecting an eSSL device
 
-1. On the device: **Menu → Comm. → Cloud Server Setting** (on some models **ADMS**).
-2. Set **Server address** to the server's IP or domain and **Server port** to `8081`.
+1. On the device: **Menu → Comm. → Ethernet**, set DNS to the office router (if using a name).
+2. **Menu → Comm. → Cloud Server Setting** (on some models **ADMS**): set **Server address** to
+   the server's domain (with **Enable Domain Name** on) or its IP, and **Server port** to `80`.
    Turn off **Proxy** and, if shown, set **HTTPS** off.
 3. Note the serial number (**Menu → System Info → Device Info**) and add it under **Setup**.
 4. Within a minute the device shows as "last seen" on the Home and Setup pages, and new punches

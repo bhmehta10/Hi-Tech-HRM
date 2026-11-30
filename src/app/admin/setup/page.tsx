@@ -6,7 +6,10 @@ import { audit } from "@/lib/server/audit";
 import { parseAttlog } from "@/lib/domain/essl";
 import { processDate } from "@/lib/server/attendance-service";
 import { dateOnly, istDateString } from "@/lib/domain/time";
-import { fmtDate } from "@/components/format";
+import { fmtDay, fmtStamp } from "@/components/format";
+import { Alert, CardHead } from "@/components/ui";
+import { PageHead } from "@/components/ui";
+import { Icon } from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -106,77 +109,115 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <h1>Setup</h1>
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>Biometric devices</h2>
-        <p className="muted">Point each eSSL device&apos;s Cloud Server / ADMS setting at this server&apos;s address and port, then add its serial number here. See the README for steps.</p>
-        <table><tbody>
-          {devices.map((d) => (
-            <tr key={d.id}><td>{d.name}</td><td>{d.serial}</td><td>{d.lastSeenAt ? `last seen ${d.lastSeenAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}` : "never connected"}</td></tr>
-          ))}
-        </tbody></table>
-        <form action={addDevice} className="inline" style={{ marginTop: 8 }}>
-          <label>Serial number<input name="serial" required /></label>
-          <label>Name<input name="name" placeholder="Main gate" /></label>
-          <button>Add device</button>
-        </form>
-        <h2>Import punches from a file</h2>
-        {msg?.startsWith("imported-") && <p>{msg.slice(9)} new punches imported and processed.</p>}
-        <form action={importPunches} className="inline">
-          <input type="file" name="file" accept=".txt,.dat,.csv" required />
-          <button className="secondary">Import</button>
-        </form>
+      <PageHead title="Setup" sub="Devices, shifts, holidays, departments and opening leave balances." />
+
+      <div className="cols">
+        <div className="card">
+          <CardHead icon="device" title="Biometric devices" />
+          <p className="sub">Point the machine&apos;s Cloud Server (ADMS) setting at this server, then add its serial number here.</p>
+          {devices.length > 0 && (
+            <div className="list" style={{ marginBottom: 16 }}>
+              {devices.map((d) => {
+                const stale = !d.lastSeenAt || Date.now() - d.lastSeenAt.getTime() > 30 * 60_000;
+                return (
+                  <div key={d.id}>
+                    <span className={`dot ${stale ? "off" : ""}`} />
+                    <div>
+                      <b style={{ fontWeight: 600 }}>{d.name}</b>
+                      <div className="muted">Serial {d.serial} · {d.lastSeenAt ? `last seen ${fmtStamp(d.lastSeenAt)}` : "never connected"}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <form action={addDevice} className="inline">
+            <label className="grow">Serial number<input name="serial" required /></label>
+            <label className="grow">Name<input name="name" placeholder="Main gate" /></label>
+            <button><Icon name="plus" />Add device</button>
+          </form>
+          <hr />
+          <CardHead icon="upload" title="Import punches from a file" />
+          <p className="sub">For older logs exported from the machine or eTimeTrackLite (CSV: user id, date and time).</p>
+          {msg?.startsWith("imported-") && <Alert>{msg.slice(9)} new punches imported and processed.</Alert>}
+          {msg === "nofile" && <Alert kind="error">Please choose a file first.</Alert>}
+          <form action={importPunches} className="inline">
+            <input type="file" name="file" accept=".txt,.dat,.csv" required />
+            <button className="secondary">Import</button>
+          </form>
+        </div>
+
+        <div className="card">
+          <CardHead icon="sun" title="Holidays" />
+          {holidays.length === 0 ? <p className="muted">No holidays added for this year yet.</p> : (
+            <div className="list" style={{ marginBottom: 16 }}>
+              {holidays.map((h) => <div key={h.id}><b style={{ fontWeight: 600, minWidth: 110 }}>{fmtDay(h.date)}</b><span>{h.name}</span></div>)}
+            </div>
+          )}
+          <form action={addHoliday} className="inline">
+            <label>Date<input type="date" name="date" required /></label>
+            <label className="grow">Name<input name="name" placeholder="e.g. Diwali" required /></label>
+            <button className="secondary">Add holiday</button>
+          </form>
+        </div>
       </div>
+
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Shifts</h2>
+        <CardHead icon="clock" title="Shifts" />
+        <p className="sub">Working hours, grace time for late arrival, and weekly offs. Changes apply when attendance is next processed.</p>
         {[...shifts, null].map((s) => (
-          <form key={s?.id ?? "new"} action={saveShift} className="inline" style={{ marginBottom: 12 }}>
+          <form key={s?.id ?? "new"} action={saveShift} className="shift-box">
             <input type="hidden" name="id" value={s?.id ?? ""} />
-            <label>Name<input name="name" defaultValue={s?.name} required size={10} /></label>
-            <label>Start<input type="time" name="startTime" defaultValue={s?.startTime} required /></label>
-            <label>End<input type="time" name="endTime" defaultValue={s?.endTime} required /></label>
-            <label>Grace (min)<input type="number" name="graceMinutes" defaultValue={s?.graceMinutes ?? 10} style={{ width: 70 }} /></label>
-            <label>Full day (min)<input type="number" name="fullDayMinutes" defaultValue={s?.fullDayMinutes ?? 480} style={{ width: 80 }} /></label>
-            <label>Half day (min)<input type="number" name="halfDayMinutes" defaultValue={s?.halfDayMinutes ?? 240} style={{ width: 80 }} /></label>
-            <span className="muted">Off:{" "}
-              {WEEKDAYS.map((w, i) => (
-                <label key={w} style={{ display: "inline-flex", gap: 2 }}>
-                  <input type="checkbox" name="weeklyOffs" value={i} defaultChecked={s ? s.weeklyOffs.includes(i) : i === 0} />{w}
-                </label>
-              ))}
-            </span>
-            <button className="secondary">{s ? "Save" : "Add shift"}</button>
+            <div className="fields" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "14px 16px", alignItems: "end" }}>
+              <label>{s ? "Shift name" : "New shift name"}<input name="name" defaultValue={s?.name} placeholder="e.g. Night" required /></label>
+              <label>Start<input type="time" name="startTime" defaultValue={s?.startTime} required /></label>
+              <label>End<input type="time" name="endTime" defaultValue={s?.endTime} required /></label>
+              <label>Grace (min)<input type="number" name="graceMinutes" defaultValue={s?.graceMinutes ?? 10} /></label>
+              <label>Full day (min)<input type="number" name="fullDayMinutes" defaultValue={s?.fullDayMinutes ?? 480} /></label>
+              <label>Half day (min)<input type="number" name="halfDayMinutes" defaultValue={s?.halfDayMinutes ?? 240} /></label>
+            </div>
+            <div className="row" style={{ marginTop: 14 }}>
+              <div>
+                <div className="field-title">Weekly off</div>
+                <div className="checks">
+                  {WEEKDAYS.map((w, i) => (
+                    <label key={w}>
+                      <input type="checkbox" name="weeklyOffs" value={i} defaultChecked={s ? s.weeklyOffs.includes(i) : i === 0} />{w}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <span className="spacer" />
+              <button className={s ? "secondary" : undefined}>{s ? "Save changes" : "Add shift"}</button>
+            </div>
           </form>
         ))}
       </div>
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>Holidays</h2>
-        <table><tbody>{holidays.map((h) => <tr key={h.id}><td>{fmtDate(h.date)}</td><td>{h.name}</td></tr>)}</tbody></table>
-        <form action={addHoliday} className="inline" style={{ marginTop: 8 }}>
-          <label>Date<input type="date" name="date" required /></label>
-          <label>Name<input name="name" required /></label>
-          <button className="secondary">Add holiday</button>
-        </form>
-      </div>
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>Leave balance adjustment</h2>
-        <p className="muted">Use for opening balances when you start, or corrections. Negative days reduce the balance.</p>
-        {msg === "leave-adjusted" && <p>Leave balance updated.</p>}
-        <form action={adjustLeave} className="inline">
-          <label>Employee<select name="employeeId">{employees.map((e) => <option key={e.id} value={e.id}>{e.code} · {e.name}</option>)}</select></label>
-          <label>Leave type<select name="leaveTypeId">{leaveTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-          <label>Days<input type="number" name="days" step="0.5" required style={{ width: 80 }} /></label>
-          <label>Note<input name="note" placeholder="Opening balance" /></label>
-          <button className="secondary">Save</button>
-        </form>
-      </div>
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>Departments</h2>
-        <p>{departments.map((d) => d.name).join(", ") || "None yet"}</p>
-        <form action={addDepartment} className="inline">
-          <label>Name<input name="name" required /></label>
-          <button className="secondary">Add department</button>
-        </form>
+
+      <div className="cols">
+        <div className="card">
+          <CardHead icon="calendar" title="Leave balance adjustment" />
+          <p className="sub">For opening balances when you start, or corrections. Negative days reduce the balance.</p>
+          {msg === "leave-adjusted" && <Alert>Leave balance updated.</Alert>}
+          <form action={adjustLeave} className="fields">
+            <label>Employee<select name="employeeId">{employees.map((e) => <option key={e.id} value={e.id}>{e.code} · {e.name}</option>)}</select></label>
+            <label>Leave type<select name="leaveTypeId">{leaveTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+            <label>Days<input type="number" name="days" step="0.5" required /></label>
+            <label>Note<input name="note" placeholder="Opening balance" /></label>
+            <button className="secondary">Save</button>
+          </form>
+        </div>
+
+        <div className="card">
+          <CardHead icon="building" title="Departments" />
+          {departments.length === 0 ? <p className="muted">None yet.</p> : (
+            <div className="chips" style={{ marginBottom: 16 }}>{departments.map((d) => <span key={d.id} className="badge plain">{d.name}</span>)}</div>
+          )}
+          <form action={addDepartment} className="inline">
+            <label className="grow">Name<input name="name" placeholder="e.g. Accounts" required /></label>
+            <button className="secondary">Add department</button>
+          </form>
+        </div>
       </div>
     </>
   );

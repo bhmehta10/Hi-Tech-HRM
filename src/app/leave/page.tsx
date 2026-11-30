@@ -6,7 +6,8 @@ import { leaveBalances } from "@/lib/server/leave-service";
 import { chargeableLeaveDays } from "@/lib/domain/leave";
 import { dateOnly } from "@/lib/domain/time";
 import { StatusBadge } from "@/components/StatusBadge";
-import { fmtDate } from "@/components/format";
+import { fmtDate, fmtDay } from "@/components/format";
+import { Alert, CardHead, Empty, PageHead } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -66,42 +67,45 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <h1>Leave</h1>
-      <div className="card">
-        <div className="grid">
-          {balances.filter((b) => b.annualQuota.gt(0)).map((b) => (
-            <div key={b.id}><div className="stat">{b.balance}</div><div className="muted">{b.name} ({b.code})</div></div>
-          ))}
-        </div>
+      <PageHead title="Leave" sub="Check your balance, apply, and track your requests." />
+
+      <div className="grid" style={{ marginBottom: 18 }}>
+        {balances.filter((b) => b.annualQuota.gt(0)).map((b) => (
+          <div key={b.id} className="tile t-accent"><div className="stat">{String(b.balance)}</div><div className="label">{b.name} ({b.code})</div></div>
+        ))}
       </div>
+
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Apply</h2>
-        {msg && <p className={msg === "sent" ? undefined : "error"}>{MESSAGES[msg]}</p>}
-        <form action={apply} className="inline">
-          <label>Type
+        <CardHead icon="plus" title="Apply for leave" />
+        {msg && MESSAGES[msg] && <Alert kind={msg === "sent" ? undefined : "error"}>{MESSAGES[msg]}</Alert>}
+        <form action={apply} className="fields">
+          <label>Leave type
             <select name="type">{balances.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
           </label>
           <label>From<input type="date" name="from" required /></label>
           <label>To<input type="date" name="to" required /></label>
-          <label>Reason<input name="reason" required /></label>
-          <button type="submit">Apply</button>
+          <label>Reason<input name="reason" placeholder="e.g. Family function" required /></label>
+          <button type="submit">Send for approval</button>
         </form>
       </div>
-      <div className="card table-wrap">
+
+      <div className="card flush table-wrap">
+        <CardHead icon="calendar" title="My requests" />
         <table>
           <thead><tr><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Status</th><th></th></tr></thead>
           <tbody>
             {requests.map((r) => (
               <tr key={r.id}>
-                <td>{r.leaveType.code}</td><td>{fmtDate(r.fromDate)}</td><td>{fmtDate(r.toDate)}</td><td>{String(r.days)}</td>
+                <td><b style={{ fontWeight: 600 }}>{r.leaveType.name}</b></td><td>{fmtDay(r.fromDate)}</td><td>{fmtDay(r.toDate)}</td><td>{String(r.days)}</td>
                 <td><StatusBadge status={r.status} /></td>
-                <td>{r.status === "PENDING" && (
-                  <form action={cancel}><input type="hidden" name="id" value={r.id} /><button className="secondary">Cancel</button></form>
+                <td className="num">{r.status === "PENDING" && (
+                  <form action={cancel}><input type="hidden" name="id" value={r.id} /><button className="danger small">Cancel</button></form>
                 )}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        {requests.length === 0 && <Empty icon="calendar">You have not applied for any leave yet.</Empty>}
       </div>
     </>
   );

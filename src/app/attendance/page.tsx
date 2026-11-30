@@ -5,7 +5,8 @@ import { prisma } from "@/lib/server/db";
 import { dateOnly, monthDates } from "@/lib/domain/time";
 import { isMonthLocked } from "@/lib/server/attendance-service";
 import { StatusBadge } from "@/components/StatusBadge";
-import { fmtDate, fmtHours, fmtTime, isMonth, thisMonth } from "@/components/format";
+import { fmtDay, fmtHours, fmtMonth, fmtTime, isMonth, thisMonth } from "@/components/format";
+import { Alert, CardHead, Empty, PageHead } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -45,45 +46,62 @@ export default async function AttendancePage({
     redirect("/attendance?msg=sent");
   }
 
+  const count = (s: string) => days.filter((d) => d.status === s).length;
+  const lateDays = days.filter((d) => d.lateMinutes > 0).length;
+  const who = viewable.find((e) => e.id === employeeId);
+
   return (
     <>
-      <h1>Attendance</h1>
-      <form className="inline card" method="get">
-        <label>Month<input type="month" name="month" defaultValue={month} /></label>
-        {viewable.length > 0 && (
-          <label>Employee
-            <select name="emp" defaultValue={employeeId}>
-              {viewable.map((e) => <option key={e.id} value={e.id}>{e.code} · {e.name}</option>)}
-            </select>
-          </label>
-        )}
-        <button type="submit" className="secondary">Show</button>
-      </form>
-      <div className="card table-wrap">
+      <PageHead title="Attendance" sub={`${fmtMonth(month)}${who && who.id !== user.id ? ` · ${who.name}` : ""}`}>
+        <form className="inline" method="get">
+          <label>Month<input type="month" name="month" defaultValue={month} /></label>
+          {viewable.length > 0 && (
+            <label>Employee
+              <select name="emp" defaultValue={employeeId}>
+                {viewable.map((e) => <option key={e.id} value={e.id}>{e.code} · {e.name}</option>)}
+              </select>
+            </label>
+          )}
+          <button type="submit" className="secondary">Show</button>
+        </form>
+      </PageHead>
+
+      <div className="grid" style={{ marginBottom: 18 }}>
+        <div className="tile t-good"><div className="stat">{count("PRESENT")}</div><div className="label">Present</div></div>
+        <div className="tile t-warn"><div className="stat">{count("HALF_DAY")}</div><div className="label">Half days</div></div>
+        <div className="tile t-info"><div className="stat">{count("LEAVE")}</div><div className="label">Leave</div></div>
+        <div className="tile t-bad"><div className="stat">{count("ABSENT")}</div><div className="label">Absent</div></div>
+        <div className="tile t-warn"><div className="stat">{count("MISSED_PUNCH")}</div><div className="label">Missed punch</div></div>
+        <div className="tile"><div className="stat">{lateDays}</div><div className="label">Late days</div></div>
+      </div>
+
+      <div className="card flush table-wrap">
         <table>
-          <thead><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th><th>Worked</th><th>Late</th><th>OT</th></tr></thead>
+          <thead><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th><th>Worked</th><th>Late</th><th>Overtime</th></tr></thead>
           <tbody>
             {days.map((d) => (
-              <tr key={d.id}>
-                <td>{fmtDate(d.date)}</td><td><StatusBadge status={d.status} extra={d.leaveCode} /></td>
+              <tr key={d.id} className={d.status === "WEEKLY_OFF" || d.status === "HOLIDAY" ? "dim" : undefined}>
+                <td><b style={{ fontWeight: 600 }}>{fmtDay(d.date)}</b></td><td><StatusBadge status={d.status} extra={d.leaveCode} /></td>
                 <td>{fmtTime(d.firstIn)}</td><td>{fmtTime(d.lastOut)}</td><td>{fmtHours(d.workedMinutes)}</td>
-                <td>{d.lateMinutes ? `${d.lateMinutes}m` : "–"}</td><td>{fmtHours(d.otMinutes)}</td>
+                <td>{d.lateMinutes ? <span className="error">{d.lateMinutes}m</span> : "–"}</td><td>{fmtHours(d.otMinutes)}</td>
               </tr>
             ))}
-            {days.length === 0 && <tr><td colSpan={7} className="muted">No attendance for this month yet.</td></tr>}
           </tbody>
         </table>
+        {days.length === 0 && <Empty icon="clock">No attendance for this month yet.</Empty>}
       </div>
+
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Fix a missed or wrong punch</h2>
-        {sp.msg === "sent" && <p>Request sent to your manager.</p>}
-        {sp.msg === "invalid" && <p className="error">Please fill in every field.</p>}
-        {sp.msg === "locked" && <p className="error">That month is locked for payroll. Ask HR.</p>}
-        <form action={regularise} className="inline">
+        <CardHead icon="refresh" title="Fix a missed or wrong punch" />
+        <p className="sub">Forgot to punch, or the time is wrong? Send the correct times to your manager for approval.</p>
+        {sp.msg === "sent" && <Alert>Request sent to your manager.</Alert>}
+        {sp.msg === "invalid" && <Alert kind="error">Please fill in every field.</Alert>}
+        {sp.msg === "locked" && <Alert kind="error">That month is locked for payroll. Please ask HR.</Alert>}
+        <form action={regularise} className="fields">
           <label>Date<input type="date" name="date" required /></label>
-          <label>In<input type="time" name="inTime" required /></label>
-          <label>Out<input type="time" name="outTime" required /></label>
-          <label>Reason<input name="reason" required /></label>
+          <label>In time<input type="time" name="inTime" required /></label>
+          <label>Out time<input type="time" name="outTime" required /></label>
+          <label>Reason<input name="reason" placeholder="e.g. Forgot to punch out" required /></label>
           <button type="submit">Send request</button>
         </form>
       </div>

@@ -6,7 +6,11 @@ import { hashPassword, requireUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { audit } from "@/lib/server/audit";
 import { dateOnly } from "@/lib/domain/time";
-import { fmtDate } from "@/components/format";
+import { fmtDayYear } from "@/components/format";
+import { Alert, CardHead, PageHead, Person } from "@/components/ui";
+import { Icon } from "@/components/Icon";
+
+const ROLE_LABEL = { ADMIN: "HR admin", MANAGER: "Manager", EMPLOYEE: "Employee" } as const;
 
 export const dynamic = "force-dynamic";
 
@@ -65,38 +69,45 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <h1>Employees ({employees.filter((e) => e.active).length} active)</h1>
-      <div className="card table-wrap">
+      <PageHead title="Employees" sub={`${employees.filter((e) => e.active).length} active · ${employees.length} in total`}>
+        <a href="#add" className="btn"><Icon name="plus" />Add employee</a>
+      </PageHead>
+
+      <div className="card flush table-wrap">
         <table>
-          <thead><tr><th>Code</th><th>Name</th><th>Role</th><th>Department</th><th>Shift</th><th>Manager</th><th>Device ID</th><th>Joined</th><th></th></tr></thead>
+          <thead><tr><th>Employee</th><th>Role</th><th>Department</th><th>Shift</th><th>Reports to</th><th>Device ID</th><th>Joined</th><th></th></tr></thead>
           <tbody>
             {employees.map((e) => (
-              <tr key={e.id} style={e.active ? undefined : { opacity: 0.5 }}>
-                <td>{e.code}</td><td>{e.name}</td><td>{e.role}</td><td>{e.department?.name ?? "–"}</td><td>{e.shift.name}</td>
-                <td>{e.manager?.name ?? "–"}</td><td>{e.deviceUserId ?? <span className="error">not linked</span>}</td><td>{fmtDate(e.joinDate)}</td>
-                <td><form action={toggleActive}><input type="hidden" name="id" value={e.id} /><button className="secondary">{e.active ? "Deactivate" : "Activate"}</button></form></td>
+              <tr key={e.id} className={e.active ? undefined : "off"}>
+                <td><Person name={e.name} sub={e.code} /></td>
+                <td><span className={`badge plain r-${e.role}`}>{ROLE_LABEL[e.role]}</span></td>
+                <td>{e.department?.name ?? "–"}</td><td>{e.shift.name}</td>
+                <td>{e.manager?.name ?? "–"}</td><td>{e.deviceUserId ?? <span className="badge s-ABSENT">Not linked</span>}</td><td>{fmtDayYear(e.joinDate)}</td>
+                <td className="num"><form action={toggleActive}><input type="hidden" name="id" value={e.id} /><button className={`small ${e.active ? "danger" : "secondary"}`}>{e.active ? "Deactivate" : "Activate"}</button></form></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>Add employee</h2>
-        {msg === "added" && <p>Employee added.</p>}
-        {msg === "invalid" && <p className="error">Please check the fields. Password needs 8+ characters.</p>}
-        {msg === "duplicate" && <p className="error">That code, email or device ID is already used.</p>}
-        <form action={addEmployee} className="stack">
-          <label>Employee code<input name="code" required /></label>
+
+      <div className="card" id="add">
+        <CardHead icon="plus" title="Add employee" />
+        <p className="sub">The device user ID is the number the person is enrolled under on the fingerprint machine.</p>
+        {msg === "added" && <Alert>Employee added.</Alert>}
+        {msg === "invalid" && <Alert kind="error">Please check the fields. The password needs 8 or more characters.</Alert>}
+        {msg === "duplicate" && <Alert kind="error">That code, email or device ID is already used.</Alert>}
+        <form action={addEmployee} className="fields">
+          <label>Employee code<input name="code" placeholder="e.g. E012" required /></label>
           <label>Full name<input name="name" required /></label>
-          <label>Email<input name="email" type="email" /></label>
-          <label>Phone<input name="phone" /></label>
-          <label>Device user ID (as enrolled on the eSSL device)<input name="deviceUserId" /></label>
+          <label>Email<input name="email" type="email" placeholder="Optional" /></label>
+          <label>Phone<input name="phone" placeholder="Optional" /></label>
+          <label>Device user ID<input name="deviceUserId" placeholder="e.g. 12" /></label>
           <label>Joining date<input name="joinDate" type="date" required /></label>
-          <label>Role<select name="role" defaultValue="EMPLOYEE"><option>EMPLOYEE</option><option>MANAGER</option><option>ADMIN</option></select></label>
+          <label>Role<select name="role" defaultValue="EMPLOYEE"><option value="EMPLOYEE">Employee</option><option value="MANAGER">Manager</option><option value="ADMIN">HR admin</option></select></label>
           <label>Shift<select name="shiftId">{shifts.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.startTime}–{s.endTime})</option>)}</select></label>
           <label>Department<select name="departmentId"><option value="">–</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
           <label>Reports to<select name="managerId"><option value="">–</option>{employees.filter((e) => e.active && e.role !== "EMPLOYEE").map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
-          <label>Temporary password<input name="password" type="password" minLength={8} required /></label>
+          <label>Temporary password<input name="password" type="password" minLength={8} placeholder="8+ characters" required /></label>
           <button type="submit">Add employee</button>
         </form>
       </div>

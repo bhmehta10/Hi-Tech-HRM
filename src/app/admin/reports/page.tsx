@@ -5,7 +5,9 @@ import { prisma } from "@/lib/server/db";
 import { processMonth } from "@/lib/server/attendance-service";
 import { monthSummaries } from "@/lib/server/payroll-service";
 import { audit } from "@/lib/server/audit";
-import { isMonth, thisMonth } from "@/components/format";
+import { fmtDate, fmtDayYear, fmtMonth, isMonth, thisMonth } from "@/components/format";
+import { Alert, Empty, PageHead, Person } from "@/components/ui";
+import { Icon } from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -41,33 +43,53 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     redirect(`/admin/reports?month=${m}`);
   }
 
+  const total = (f: (s: (typeof rows)[number]["summary"]) => number) => Math.round(rows.reduce((n, r) => n + f(r.summary), 0) * 10) / 10;
+
   return (
     <>
-      <h1>Monthly attendance and payroll inputs</h1>
-      <div className="card inline" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>
+      <PageHead title="Reports" sub={`Monthly attendance and payroll inputs · ${fmtMonth(month)}`}>
         <form method="get" className="inline">
           <label>Month<input type="month" name="month" defaultValue={month} /></label>
           <button className="secondary">Show</button>
         </form>
-        <form action={reprocess}><input type="hidden" name="month" value={month} /><button className="secondary" disabled={!!lock}>Re-process month</button></form>
-        <form action={toggleLock}><input type="hidden" name="month" value={month} /><button className="secondary">{lock ? "Unlock month" : "Lock month for payroll"}</button></form>
-        <a href={`/api/export/tally?month=${month}`}><button type="button">Download for Tally (CSV)</button></a>
+      </PageHead>
+
+      {lock && <Alert kind="info">Locked for payroll on {fmtDayYear(fmtDate(lock.lockedAt))}. Unlock the month to make changes.</Alert>}
+      {missed > 0 && <Alert kind="warn">{missed} missed punch day(s) are counted as unpaid until they are corrected.</Alert>}
+
+      <div className="grid" style={{ marginBottom: 18 }}>
+        <div className="tile t-accent"><div className="stat">{rows.length}</div><div className="label">Employees</div></div>
+        <div className="tile t-good"><div className="stat">{total((s) => s.paidDays)}</div><div className="label">Paid days</div></div>
+        <div className="tile t-bad"><div className="stat">{total((s) => s.lopDays)}</div><div className="label">Loss of pay days</div></div>
+        <div className="tile t-warn"><div className="stat">{total((s) => s.lateCount)}</div><div className="label">Late marks</div></div>
+        <div className="tile t-info"><div className="stat">{total((s) => s.otHours)}</div><div className="label">Overtime hours</div></div>
       </div>
-      {lock && <p className="muted">Locked on {lock.lockedAt.toLocaleDateString("en-IN")}. Unlock to make changes.</p>}
-      {missed > 0 && <p className="error">{missed} missed punch day(s) are counted as unpaid until corrected.</p>}
-      <div className="card table-wrap">
+
+      <div className="card row">
+        <div>
+          <h2>Payroll for {fmtMonth(month)}</h2>
+          <div className="muted">Lock the month first so the numbers stop changing, then download the file for Tally.</div>
+        </div>
+        <span className="spacer" />
+        <form action={reprocess}><input type="hidden" name="month" value={month} /><button className="secondary" disabled={!!lock}><Icon name="refresh" />Re-process</button></form>
+        <form action={toggleLock}><input type="hidden" name="month" value={month} /><button className="secondary"><Icon name="lock" />{lock ? "Unlock month" : "Lock month"}</button></form>
+        <a href={`/api/export/tally?month=${month}`} className="btn"><Icon name="download" />Download for Tally</a>
+      </div>
+
+      <div className="card flush table-wrap">
         <table>
-          <thead><tr><th>Code</th><th>Name</th><th>Present</th><th>Half</th><th>Paid leave</th><th>LWP</th><th>Off/Hol</th><th>Absent</th><th>Missed</th><th>Paid days</th><th>LOP</th><th>Late</th><th>OT h</th></tr></thead>
+          <thead><tr><th>Employee</th><th className="num">Present</th><th className="num">Half</th><th className="num">Paid leave</th><th className="num">LWP</th><th className="num">Off / Hol</th><th className="num">Absent</th><th className="num">Missed</th><th className="num">Paid days</th><th className="num">LOP</th><th className="num">Late</th><th className="num">OT hrs</th></tr></thead>
           <tbody>
             {rows.map(({ code, name, summary: s }) => (
               <tr key={code}>
-                <td>{code}</td><td>{name}</td><td>{s.present}</td><td>{s.halfDays}</td><td>{s.paidLeave}</td><td>{s.unpaidLeave}</td>
-                <td>{s.weeklyOffs + s.holidays}</td><td>{s.absent}</td><td>{s.missedPunch}</td><td><strong>{s.paidDays}</strong></td>
-                <td>{s.lopDays}</td><td>{s.lateCount}</td><td>{s.otHours}</td>
+                <td><Person name={name} sub={code} /></td><td className="num">{s.present}</td><td className="num">{s.halfDays}</td><td className="num">{s.paidLeave}</td><td className="num">{s.unpaidLeave}</td>
+                <td className="num">{s.weeklyOffs + s.holidays}</td><td className="num">{s.absent || "–"}</td><td className="num">{s.missedPunch ? <span className="error">{s.missedPunch}</span> : "–"}</td><td className="num"><strong>{s.paidDays}</strong></td>
+                <td className="num">{s.lopDays || "–"}</td><td className="num">{s.lateCount || "–"}</td><td className="num">{s.otHours || "–"}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        {rows.length === 0 && <Empty icon="chart">No employees to report on yet.</Empty>}
       </div>
     </>
   );

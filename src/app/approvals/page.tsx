@@ -3,7 +3,8 @@ import { requireUser, type SessionUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { processDate, processRange } from "@/lib/server/attendance-service";
 import { audit } from "@/lib/server/audit";
-import { fmtDate } from "@/components/format";
+import { fmtDate, fmtDay } from "@/components/format";
+import { CardHead, Empty, PageHead, Person } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -59,50 +60,54 @@ export default async function ApprovalsPage() {
 
   // One form per button so the decision never depends on which submitter the browser reports.
   const Buttons = ({ id, action }: { id: number; action: (f: FormData) => Promise<void> }) => (
-    <div style={{ display: "flex", gap: 6 }}>
+    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
       <form action={action}>
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="decision" value="approve" />
-        <button>Approve</button>
+        <button className="good small">Approve</button>
       </form>
       <form action={action}>
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="decision" value="reject" />
-        <button className="secondary">Reject</button>
+        <button className="danger small">Reject</button>
       </form>
     </div>
   );
 
   return (
     <>
-      <h1>Approvals</h1>
-      <div className="card table-wrap">
-        <h2 style={{ marginTop: 0 }}>Leave ({leaves.length})</h2>
+      <PageHead title="Approvals" sub={leaves.length + regs.length === 0 ? "You are all caught up." : `${leaves.length + regs.length} request(s) waiting for you.`} />
+
+      <div className="card flush table-wrap">
+        <CardHead icon="calendar" title="Leave requests"><span className="badge plain">{leaves.length}</span></CardHead>
         <table>
           <thead><tr><th>Employee</th><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th></th></tr></thead>
           <tbody>
             {leaves.map((l) => (
               <tr key={l.id}>
-                <td>{l.employee.name}</td><td>{l.leaveType.code}</td><td>{fmtDate(l.fromDate)}</td><td>{fmtDate(l.toDate)}</td>
-                <td>{String(l.days)}</td><td>{l.reason}</td><td><Buttons id={l.id} action={decideLeave} /></td>
+                <td><Person name={l.employee.name} sub={l.employee.code} /></td><td>{l.leaveType.name}</td><td>{fmtDay(l.fromDate)}</td><td>{fmtDay(l.toDate)}</td>
+                <td>{String(l.days)}</td><td className="wrap">{l.reason}</td><td><Buttons id={l.id} action={decideLeave} /></td>
               </tr>
             ))}
           </tbody>
         </table>
+        {leaves.length === 0 && <Empty icon="check">No leave requests waiting.</Empty>}
       </div>
-      <div className="card table-wrap">
-        <h2 style={{ marginTop: 0 }}>Punch corrections ({regs.length})</h2>
+
+      <div className="card flush table-wrap">
+        <CardHead icon="clock" title="Punch corrections"><span className="badge plain">{regs.length}</span></CardHead>
         <table>
           <thead><tr><th>Employee</th><th>Date</th><th>In</th><th>Out</th><th>Reason</th><th></th></tr></thead>
           <tbody>
             {regs.map((r) => (
               <tr key={r.id}>
-                <td>{r.employee.name}</td><td>{fmtDate(r.date)}</td><td>{r.inTime}</td><td>{r.outTime}</td>
-                <td>{r.reason}</td><td><Buttons id={r.id} action={decideReg} /></td>
+                <td><Person name={r.employee.name} sub={r.employee.code} /></td><td>{fmtDay(r.date)}</td><td>{r.inTime}</td><td>{r.outTime}</td>
+                <td className="wrap">{r.reason}</td><td><Buttons id={r.id} action={decideReg} /></td>
               </tr>
             ))}
           </tbody>
         </table>
+        {regs.length === 0 && <Empty icon="check">No punch corrections waiting.</Empty>}
       </div>
     </>
   );

@@ -39,3 +39,19 @@ describe("chargeableLeaveDays", () => {
     expect(chargeableLeaveDays("2026-11-26", "2026-12-01", [0], new Set(["2026-11-30"]))).toBe(4);
   });
 });
+
+describe("half-day leave and permissions", () => {
+  it("pays the worked half plus the leave half, and counts permissions", () => {
+    const s = summariseMonth(
+      [
+        { status: "HALF_DAY", leaveCode: "PL", lateMinutes: 0, otMinutes: 0 },
+        { status: "HALF_DAY", leaveCode: null, lateMinutes: 0, otMinutes: 0 },
+        { status: "PRESENT", leaveCode: null, lateMinutes: 30, otMinutes: 0, permissionUsed: true },
+      ],
+      new Set(["LWP"]),
+    );
+    expect(s.paidDays).toBe(2.5);
+    expect(s.lopDays).toBe(0.5);
+    expect(s.permissions).toBe(1);
+  });
+});

@@ -6,17 +6,24 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
+  // Hi-Tech flexi timing (also created by the leave-policy migration).
   const shift = await prisma.shift.upsert({
-    where: { name: "General" },
-    create: { name: "General", startTime: "09:30", endTime: "18:30", graceMinutes: 10, fullDayMinutes: 480, halfDayMinutes: 240, weeklyOffs: [0] },
+    where: { name: "Flexi" },
+    create: {
+      name: "Flexi", startTime: "08:30", endTime: "19:00", latestStart: "10:30", graceMinutes: 10,
+      fullDayMinutes: 510, halfDayMinutes: 255, otThresholdMinutes: 0, weeklyOffs: [0],
+      permissionMinutes: 120, permissionsPerMonth: 2, graceUsesPerMonth: 3,
+    },
     update: {},
   });
 
-  // Typical small-company policy; adjust quotas on the database or in a later admin screen.
+  // Hi-Tech leave policy (see src/lib/domain/leave-policy.ts).
   const leaveTypes = [
-    { code: "CL", name: "Casual leave", annualQuota: 8, paid: true, carryForward: false },
-    { code: "SL", name: "Sick leave", annualQuota: 7, paid: true, carryForward: false },
-    { code: "EL", name: "Earned leave", annualQuota: 15, paid: true, carryForward: true },
+    { code: "PROB", name: "Probation leave", annualQuota: 6, paid: true, carryForward: false },
+    { code: "PL", name: "Paid leave", annualQuota: 12, paid: true, carryForward: false },
+    { code: "SLCL", name: "Sick/casual leave", annualQuota: 8, paid: true, carryForward: false },
+    { code: "CO", name: "Comp-off", annualQuota: 0, paid: true, carryForward: false },
+    { code: "ML", name: "Maternity leave", annualQuota: 0, paid: true, carryForward: false },
     { code: "LWP", name: "Leave without pay", annualQuota: 0, paid: false, carryForward: false },
   ];
   for (const t of leaveTypes) await prisma.leaveType.upsert({ where: { code: t.code }, create: t, update: {} });

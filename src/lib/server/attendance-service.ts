@@ -19,7 +19,9 @@ export async function processDate(date: string): Promise<number> {
   let n = 0;
   for (const emp of employees) {
     const { from, to } = punchWindow(date, emp.shift);
-    const [punches, leave, reg] = await Promise.all([
+    const monthStart = dateOnly(`${date.slice(0, 7)}-01`);
+    const earlier = { employeeId: emp.id, date: { gte: monthStart, lt: dateOnly(date) } };
+    const [punches, leave, reg, permissionsUsed, graceUsed] = await Promise.all([
       emp.deviceUserId
         ? prisma.rawPunch.findMany({
             where: { deviceUserId: emp.deviceUserId, punchTime: { gte: from, lt: to } },
@@ -39,14 +41,19 @@ export async function processDate(date: string): Promise<number> {
         where: { employeeId: emp.id, date: dateOnly(date), status: "APPROVED" },
         orderBy: { decidedAt: "desc" },
       }),
+      prisma.attendanceDay.count({ where: { ...earlier, permissionUsed: true } }),
+      prisma.attendanceDay.count({ where: { ...earlier, graceUsed: true } }),
     ]);
     const r = evaluateDay({
       date,
       shift: emp.shift,
       punches: punches.map((p) => p.punchTime),
       isHoliday: !!holiday,
-      leaveCode: leave?.leaveType.code ?? null,
+      leaveCode: leave && !leave.halfDay ? leave.leaveType.code : null,
+      halfDayLeaveCode: leave?.halfDay ? leave.leaveType.code : null,
       manual: reg ? { inTime: reg.inTime, outTime: reg.outTime } : null,
+      permissionsUsed,
+      graceUsed,
     });
     await prisma.attendanceDay.upsert({
       where: { employeeId_date: { employeeId: emp.id, date: dateOnly(date) } },
@@ -65,4 +72,14 @@ export async function processRange(from: string, to: string) {
 export async function processMonth(month: string) {
   const today = istDateString(new Date());
   for (const d of monthDates(month)) if (d <= today) await processDate(d);
+}
+
+/**
+ * Re-run from a date to the end of its month (or today), so monthly permission and grace
+ * counts on later days stay right after a change to an earlier day.
+ */
+export async function reprocessFrom(date: string) {
+  const today = istDateString(new Date());
+  const dates = monthDates(date.slice(0, 7)).filter((d) => d >= date && d <= today);
+  for (const d of dates) await processDate(d);
 }

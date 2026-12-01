@@ -1,6 +1,22 @@
-// Leave day counting: weekly offs and holidays inside the range are not charged
-// (no sandwich rule in version 1).
+// Leave day counting: weekly offs and holidays inside the range are never charged
+// (the policy has no sandwich rule).
 import { addDays, weekday } from "./time";
+
+/** The dates in the range that count as leave. */
+export function chargeableLeaveDates(
+  from: string,
+  to: string,
+  weeklyOffs: number[],
+  holidays: Set<string>,
+): string[] {
+  const out: string[] = [];
+  if (to < from) return out;
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    if (weeklyOffs.includes(weekday(d)) || holidays.has(d)) continue;
+    out.push(d);
+  }
+  return out;
+}
 
 export function chargeableLeaveDays(
   from: string,
@@ -8,11 +24,5 @@ export function chargeableLeaveDays(
   weeklyOffs: number[],
   holidays: Set<string>,
 ): number {
-  if (to < from) return 0;
-  let n = 0;
-  for (let d = from; d <= to; d = addDays(d, 1)) {
-    if (weeklyOffs.includes(weekday(d)) || holidays.has(d)) continue;
-    n++;
-  }
-  return n;
+  return chargeableLeaveDates(from, to, weeklyOffs, holidays).length;
 }

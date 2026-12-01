@@ -4,7 +4,8 @@ import { requireUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { audit } from "@/lib/server/audit";
 import { parseAttlog } from "@/lib/domain/essl";
-import { processDate } from "@/lib/server/attendance-service";
+import { processDate, reprocessFrom } from "@/lib/server/attendance-service";
+import { BALANCE_TRACKED } from "@/lib/domain/leave-policy";
 import { dateOnly, istDateString } from "@/lib/domain/time";
 import { fmtDay, fmtStamp } from "@/components/format";
 import { Alert, CardHead } from "@/components/ui";
@@ -24,7 +25,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
     prisma.shift.findMany({ orderBy: { name: "asc" } }),
     prisma.department.findMany({ orderBy: { name: "asc" } }),
     prisma.employee.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
-    prisma.leaveType.findMany({ where: { annualQuota: { gt: 0 } }, orderBy: { code: "asc" } }),
+    prisma.leaveType.findMany({ where: { active: true, code: { in: [...BALANCE_TRACKED] } }, orderBy: { id: "asc" } }),
   ]);
 
   async function addDevice(form: FormData) {
@@ -44,7 +45,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
     const name = String(form.get("name") ?? "").trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !name) return;
     await prisma.holiday.upsert({ where: { date: dateOnly(date) }, create: { date: dateOnly(date), name }, update: { name } });
-    await processDate(date);
+    await reprocessFrom(date);
     revalidatePath("/admin/setup");
   }
 
@@ -61,6 +62,10 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
       fullDayMinutes: Number(form.get("fullDayMinutes")) || 480,
       halfDayMinutes: Number(form.get("halfDayMinutes")) || 240,
       weeklyOffs: form.getAll("weeklyOffs").map(Number),
+      latestStart: time("latestStart"),
+      permissionMinutes: Number(form.get("permissionMinutes")) || 0,
+      permissionsPerMonth: Number(form.get("permissionsPerMonth")) || 0,
+      graceUsesPerMonth: Number(form.get("graceUsesPerMonth")) || 0,
     };
     const id = Number(form.get("id"));
     if (id) await prisma.shift.update({ where: { id }, data });
@@ -164,7 +169,11 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
 
       <div className="card">
         <CardHead icon="clock" title="Shifts" />
-        <p className="sub">Working hours, grace time for late arrival, and weekly offs. Changes apply when attendance is next processed.</p>
+        <p className="sub">
+          Working hours and weekly offs. For flexi timing, fill in &quot;Latest start&quot;: Start is then the earliest counted
+          start, the day runs &quot;Full day&quot; minutes from the first punch, grace forgives a small shortfall a few times a month,
+          and permissions cover late coming or early going. Changes apply when attendance is next processed.
+        </p>
         {[...shifts, null].map((s) => (
           <form key={s?.id ?? "new"} action={saveShift} className="shift-box">
             <input type="hidden" name="id" value={s?.id ?? ""} />
@@ -175,6 +184,10 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
               <label>Grace (min)<input type="number" name="graceMinutes" defaultValue={s?.graceMinutes ?? 10} /></label>
               <label>Full day (min)<input type="number" name="fullDayMinutes" defaultValue={s?.fullDayMinutes ?? 480} /></label>
               <label>Half day (min)<input type="number" name="halfDayMinutes" defaultValue={s?.halfDayMinutes ?? 240} /></label>
+              <label>Latest start (flexi)<input type="time" name="latestStart" defaultValue={s?.latestStart ?? ""} /></label>
+              <label>Permission (min)<input type="number" name="permissionMinutes" defaultValue={s?.permissionMinutes ?? 120} /></label>
+              <label>Permissions / month<input type="number" name="permissionsPerMonth" defaultValue={s?.permissionsPerMonth ?? 2} /></label>
+              <label>Grace uses / month<input type="number" name="graceUsesPerMonth" defaultValue={s?.graceUsesPerMonth ?? 3} /></label>
             </div>
             <div className="row" style={{ marginTop: 14 }}>
               <div>

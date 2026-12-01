@@ -5,7 +5,9 @@ import { Prisma } from "@prisma/client";
 import { hashPassword, requireUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { audit } from "@/lib/server/audit";
-import { dateOnly } from "@/lib/domain/time";
+import { addDays, dateOnly, istDateString } from "@/lib/domain/time";
+import { parseEmployeeList } from "@/lib/domain/employee-import";
+import { processRange } from "@/lib/server/attendance-service";
 import { fmtDayYear } from "@/components/format";
 import { Alert, CardHead, PageHead, Person } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -54,6 +56,56 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     }
     revalidatePath("/admin/employees");
     redirect("/admin/employees?msg=added");
+  }
+
+  async function importEmployees(form: FormData) {
+    "use server";
+    const u = await requireUser(["ADMIN"]);
+    const file = form.get("file");
+    const password = String(form.get("password") ?? "");
+    if (!(file instanceof File) || file.size === 0 || password.length < 8) redirect("/admin/employees?msg=import-invalid");
+    const { employees: rows, rejected } = parseEmployeeList(await file.text());
+    if (rows.length === 0) redirect("/admin/employees?msg=import-empty");
+
+    const [existing, shift, depts] = await Promise.all([
+      prisma.employee.findMany({ select: { code: true, deviceUserId: true, email: true } }),
+      prisma.shift.findFirstOrThrow({ orderBy: { id: "asc" } }),
+      prisma.department.findMany(),
+    ]);
+    const codes = new Set(existing.map((e) => e.code.toLowerCase()));
+    const deviceIds = new Set(existing.map((e) => e.deviceUserId).filter(Boolean));
+    const emails = new Set(existing.map((e) => e.email).filter(Boolean));
+    const deptIds = new Map(depts.map((d) => [d.name.toLowerCase(), d.id]));
+    const passwordHash = await hashPassword(password);
+    const defaultJoin = `${new Date().getFullYear()}-01-01`;
+
+    let added = 0;
+    for (const r of rows) {
+      if (codes.has(r.code.toLowerCase()) || deviceIds.has(r.deviceUserId)) continue;
+      let departmentId: number | undefined;
+      if (r.department) {
+        departmentId = deptIds.get(r.department.toLowerCase());
+        if (!departmentId) {
+          departmentId = (await prisma.department.create({ data: { name: r.department } })).id;
+          deptIds.set(r.department.toLowerCase(), departmentId);
+        }
+      }
+      const email = r.email && !emails.has(r.email) ? r.email : undefined;
+      await prisma.employee.create({
+        data: {
+          code: r.code, name: r.name, deviceUserId: r.deviceUserId, phone: r.phone, email, departmentId,
+          joinDate: dateOnly(r.joinDate ?? defaultJoin), shiftId: shift.id, passwordHash, active: r.active,
+        },
+      });
+      codes.add(r.code.toLowerCase()); deviceIds.add(r.deviceUserId); if (email) emails.add(email);
+      added++;
+    }
+    await audit(u.id, "import", "Employee", undefined, { received: rows.length, added, rejected: rejected.length });
+    // Punches that arrived before these people existed now count towards their attendance.
+    const today = istDateString(new Date());
+    if (added > 0) await processRange(addDays(today, -31), today);
+    revalidatePath("/admin/employees");
+    redirect(`/admin/employees?msg=imported-${added}-${rows.length - added + rejected.length}`);
   }
 
   async function toggleActive(form: FormData) {
@@ -109,6 +161,19 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
           <label>Reports to<select name="managerId"><option value="">–</option>{employees.filter((e) => e.active && e.role !== "EMPLOYEE").map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
           <label>Temporary password<input name="password" type="password" minLength={8} placeholder="8+ characters" required /></label>
           <button type="submit">Add employee</button>
+        </form>
+      </div>
+
+      <div className="card" id="import">
+        <CardHead icon="upload" title="Add many employees from a file" />
+        <p className="sub">Upload a list from your old attendance software (CSV with a code and a name on each line). Each code is also used as the person&apos;s number on the fingerprint machine. People marked as resigned are added as inactive, and people already on the list are skipped.</p>
+        {msg?.startsWith("imported-") && <Alert>{msg.split("-")[1]} employees added{Number(msg.split("-")[2]) > 0 ? `, ${msg.split("-")[2]} skipped (already present or incomplete)` : ""}.</Alert>}
+        {msg === "import-invalid" && <Alert kind="error">Please choose a file and type a starting password of 8 or more characters.</Alert>}
+        {msg === "import-empty" && <Alert kind="error">No employees were found in that file. It needs a code and a name on each line.</Alert>}
+        <form action={importEmployees} className="inline">
+          <input type="file" name="file" accept=".csv,.txt" required />
+          <label className="grow">Starting password for everyone<input name="password" type="password" minLength={8} placeholder="8+ characters" required /></label>
+          <button className="secondary">Import</button>
         </form>
       </div>
     </>

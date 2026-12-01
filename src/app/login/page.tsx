@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { login } from "@/lib/server/auth";
 import { Icon } from "@/components/Icon";
 import { Alert } from "@/components/ui";
+import { Logo } from "@/components/Logo";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -13,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <div className="auth">
       <section className="auth-art">
-        <div className="brand" style={{ padding: 0 }}><span className="brand-mark">HT</span>Hi-Tech HRM</div>
+        <div><Logo variant="white-since" height={64} /></div>
         <div>
           <h1>Attendance and leave, without the paperwork.</h1>
           <p>Punches arrive straight from the fingerprint machine. Leave, approvals and payroll numbers are all in one place.</p>
@@ -23,11 +24,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <li><Icon name="chart" />Payroll-ready monthly reports for Tally</li>
           </ul>
         </div>
-        <div style={{ color: "#8f98c6", fontSize: 13 }}>Secure sign-in · Your data stays with your company</div>
+        <div className="tagline">Smart chemistry. Trusted legacy.</div>
       </section>
       <section className="auth-form">
         <div className="box">
-          <div className="brand"><span className="brand-mark">HT</span>Hi-Tech HRM</div>
+          <div className="brand"><Logo height={30} /><span>HRM</span></div>
           <h2>Welcome back</h2>
           <p className="muted" style={{ marginBottom: 22 }}>Sign in with your employee code or email.</p>
           {error && <Alert kind="error">Wrong code or password. Please try again.</Alert>}

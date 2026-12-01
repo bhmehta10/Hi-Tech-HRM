@@ -1,5 +1,5 @@
 import "@fontsource-variable/inter";
-import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource-variable/montserrat";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
@@ -7,17 +7,18 @@ import { currentUser } from "@/lib/server/auth";
 import { Nav, type NavItem } from "@/components/Nav";
 import { Icon } from "@/components/Icon";
 import { Avatar } from "@/components/ui";
+import { Logo } from "@/components/Logo";
 
-export const metadata: Metadata = { title: "Hi-Tech HRM", description: "Attendance, leave and payroll inputs" };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#12163a" };
+export const metadata: Metadata = { title: "Hi-Tech HRM", description: "Attendance, leave and payroll inputs for Hi-Tech Chemicals Converters Pvt. Ltd." };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#d71e25" };
 
 const ROLE_LABEL = { ADMIN: "HR admin", MANAGER: "Manager", EMPLOYEE: "Employee" } as const;
 
-function Brand() {
+function Brand({ onDark }: { onDark?: boolean }) {
   return (
-    <Link href="/" className="brand">
-      <span className="brand-mark">HT</span>
-      Hi-Tech HRM
+    <Link href="/" className="brand" aria-label="Hi-Tech HRM home">
+      <Logo variant={onDark ? "white" : "auto"} height={onDark ? 30 : 24} />
+      <span>HRM</span>
     </Link>
   );
 }
@@ -54,7 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {user ? (
           <div className="shell">
             <aside className="side">
-              <Brand />
+              <Brand onDark />
               <Nav items={items} />
               <div className="side-foot">
                 <Avatar name={user.name} />

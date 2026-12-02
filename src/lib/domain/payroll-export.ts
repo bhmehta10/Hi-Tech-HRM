@@ -6,6 +6,7 @@ export interface MonthDay {
   leaveCode: string | null;
   lateMinutes: number;
   otMinutes: number;
+  permissionUsed?: boolean;
 }
 
 export interface MonthSummary {
@@ -22,12 +23,16 @@ export interface MonthSummary {
   lopDays: number;
   lateCount: number;
   otHours: number;
+  permissions: number;
+  /** PL paid out at year end, paid with this month's salary */
+  plEncashed: number;
 }
 
 /**
  * Paid-day rules (calendar-day basis):
  * present, paid leave, weekly off, holiday = 1; half day = 0.5;
  * absent, unpaid leave (LWP) and unresolved missed punch = 0.
+ * A half-day leave adds 0.5 paid (or unpaid) leave to whatever the worked half earned.
  */
 export function summariseMonth(days: MonthDay[], unpaidLeaveCodes: Set<string>): MonthSummary {
   const s: MonthSummary = {
@@ -44,10 +49,18 @@ export function summariseMonth(days: MonthDay[], unpaidLeaveCodes: Set<string>):
     lopDays: 0,
     lateCount: 0,
     otHours: 0,
+    permissions: 0,
+    plEncashed: 0,
   };
   let otMinutes = 0;
   for (const d of days) {
     if (d.lateMinutes > 0) s.lateCount++;
+    if (d.permissionUsed) s.permissions++;
+    if (d.status !== "LEAVE" && d.leaveCode) {
+      // Half-day leave on a worked (or missed) day.
+      if (unpaidLeaveCodes.has(d.leaveCode)) s.unpaidLeave += 0.5;
+      else s.paidLeave += 0.5;
+    }
     otMinutes += d.otMinutes;
     switch (d.status) {
       case "PRESENT": s.present++; break;
@@ -89,6 +102,8 @@ export const TALLY_COLUMNS = [
   "LOP Days",
   "Late Marks",
   "OT Hours",
+  "Permissions Used",
+  "PL Encashed Days",
 ] as const;
 
 export function toTallyCsv(rows: { code: string; name: string; summary: MonthSummary }[]): string {
@@ -96,7 +111,8 @@ export function toTallyCsv(rows: { code: string; name: string; summary: MonthSum
   for (const { code, name, summary: s } of rows) {
     lines.push(
       [code, name, s.daysInMonth, s.present, s.halfDays, s.paidLeave, s.unpaidLeave, s.weeklyOffs,
-        s.holidays, s.absent, s.missedPunch, s.paidDays, s.lopDays, s.lateCount, s.otHours]
+        s.holidays, s.absent, s.missedPunch, s.paidDays, s.lopDays, s.lateCount, s.otHours,
+        s.permissions, s.plEncashed]
         .map(csvCell)
         .join(","),
     );

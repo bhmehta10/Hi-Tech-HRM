@@ -69,7 +69,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
 
     const [existing, shift, depts] = await Promise.all([
       prisma.employee.findMany({ select: { code: true, deviceUserId: true, email: true } }),
-      prisma.shift.findFirstOrThrow({ orderBy: { id: "asc" } }),
+      prisma.shift.findFirst({ where: { name: "Flexi" } }).then((s) => s ?? prisma.shift.findFirstOrThrow({ orderBy: { id: "asc" } })),
       prisma.department.findMany(),
     ]);
     const codes = new Set(existing.map((e) => e.code.toLowerCase()));
@@ -119,6 +119,26 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     revalidatePath("/admin/employees");
   }
 
+  async function updateTerms(form: FormData) {
+    "use server";
+    const u = await requireUser(["ADMIN"]);
+    const id = Number(form.get("id"));
+    const shiftId = Number(form.get("shiftId"));
+    // Blank department or probation = keep as it is.
+    const data: { shiftId: number; departmentId?: number; probationMonths?: number } = { shiftId };
+    if (form.get("departmentId")) data.departmentId = Number(form.get("departmentId"));
+    if (form.get("probationMonths")) {
+      const p = Number(form.get("probationMonths"));
+      if (!Number.isInteger(p) || p < 0 || p > 12) redirect("/admin/employees?msg=invalid");
+      data.probationMonths = p;
+    }
+    if (!id || !shiftId) redirect("/admin/employees?msg=invalid");
+    await prisma.employee.update({ where: { id }, data });
+    await audit(u.id, "update", "Employee", id, data);
+    revalidatePath("/admin/employees");
+    redirect("/admin/employees?msg=updated");
+  }
+
   return (
     <>
       <PageHead title="Employees" sub={`${employees.filter((e) => e.active).length} active · ${employees.length} in total`}>
@@ -161,6 +181,19 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
           <label>Reports to<select name="managerId"><option value="">–</option>{employees.filter((e) => e.active && e.role !== "EMPLOYEE").map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
           <label>Temporary password<input name="password" type="password" minLength={8} placeholder="8+ characters" required /></label>
           <button type="submit">Add employee</button>
+        </form>
+      </div>
+
+      <div className="card" id="terms">
+        <CardHead icon="clock" title="Change shift, department or probation" />
+        <p className="sub">Move the Accounts team to the &quot;Flexi Accounts&quot; shift here. Probation is 6 months; the Director can extend it by up to 3 months.</p>
+        {msg === "updated" && <Alert>Employee updated. Attendance uses the new shift from the next processing.</Alert>}
+        <form action={updateTerms} className="fields">
+          <label>Employee<select name="id">{employees.filter((e) => e.active).map((e) => <option key={e.id} value={e.id}>{e.code} · {e.name} ({e.shift.name})</option>)}</select></label>
+          <label>Shift<select name="shiftId">{shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label>Department<select name="departmentId"><option value="">Keep as is</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+          <label>Probation (months)<input name="probationMonths" type="number" min={0} max={12} placeholder="Keep as is" /></label>
+          <button type="submit" className="secondary">Save</button>
         </form>
       </div>
 

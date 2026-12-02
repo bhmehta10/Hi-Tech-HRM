@@ -19,6 +19,11 @@ export interface ShiftRules {
   halfDayMinutes: number;
   otThresholdMinutes: number;
   weeklyOffs: number[];
+  /** Flexi timing: latest on-time first punch ("HH:MM"). startTime is the earliest counted start. */
+  latestStart?: string | null;
+  permissionMinutes?: number;
+  permissionsPerMonth?: number;
+  graceUsesPerMonth?: number;
 }
 
 export interface DayContext {
@@ -29,6 +34,11 @@ export interface DayContext {
   leaveCode?: string | null; // approved full-day leave
   /** Approved regularisation overrides punches. */
   manual?: { inTime: string; outTime: string } | null;
+  /** Approved half-day leave on this date (the other half must be worked). */
+  halfDayLeaveCode?: string | null;
+  /** Flexi: permissions and grace already used earlier in the same month. */
+  permissionsUsed?: number;
+  graceUsed?: number;
 }
 
 export interface DayResult {
@@ -39,6 +49,8 @@ export interface DayResult {
   lateMinutes: number;
   otMinutes: number;
   leaveCode: string | null;
+  permissionUsed: boolean;
+  graceUsed: boolean;
 }
 
 /** Shift start/end as instants; night shifts end on the next calendar day. */
@@ -82,7 +94,7 @@ export function evaluateDay(ctx: DayContext): DayResult {
   }
 
   const workedMinutes = firstIn && lastOut ? Math.max(0, minutesBetween(firstIn, lastOut)) : 0;
-  const base = { firstIn, lastOut, workedMinutes, leaveCode: null as string | null };
+  const base = { firstIn, lastOut, workedMinutes, leaveCode: null as string | null, permissionUsed: false, graceUsed: false };
 
   // Non-working days: record any work done but never mark absent.
   if (ctx.isHoliday) return { ...base, status: "HOLIDAY", lateMinutes: 0, otMinutes: 0 };
@@ -91,8 +103,12 @@ export function evaluateDay(ctx: DayContext): DayResult {
   if (ctx.leaveCode)
     return { ...base, status: "LEAVE", lateMinutes: 0, otMinutes: 0, leaveCode: ctx.leaveCode };
 
-  if (!firstIn) return { ...base, status: "ABSENT", lateMinutes: 0, otMinutes: 0 };
-  if (!lastOut) return { ...base, status: "MISSED_PUNCH", lateMinutes: 0, otMinutes: 0 };
+  // An approved half-day leave still pays its half on a day with no full record.
+  const half = ctx.halfDayLeaveCode ?? null;
+  if (!firstIn) return { ...base, status: "ABSENT", lateMinutes: 0, otMinutes: 0, leaveCode: half };
+  if (!lastOut) return { ...base, status: "MISSED_PUNCH", lateMinutes: 0, otMinutes: 0, leaveCode: half };
+
+  if (shift.latestStart) return evaluateFlexi(ctx, firstIn, lastOut);
 
   const lateBy = minutesBetween(start, firstIn);
   const lateMinutes = lateBy > shift.graceMinutes ? lateBy : 0;
@@ -103,5 +119,52 @@ export function evaluateDay(ctx: DayContext): DayResult {
   if (workedMinutes >= shift.fullDayMinutes) status = "PRESENT";
   else if (workedMinutes >= shift.halfDayMinutes) status = "HALF_DAY";
 
+  if (half) return { ...base, status: status === "ABSENT" ? "ABSENT" : "HALF_DAY", lateMinutes, otMinutes, leaveCode: half };
   return { ...base, status, lateMinutes, otMinutes };
+}
+
+/**
+ * Flexi timing (Hi-Tech policy, section 3):
+ * - The day runs fullDayMinutes from the first punch; a punch before startTime counts from startTime.
+ * - First punch after latestStart is late. Up to permissionMinutes late uses one monthly permission;
+ *   later than that is a half day.
+ * - Leaving early: a shortfall up to graceMinutes is forgiven graceUsesPerMonth times a month;
+ *   up to permissionMinutes uses a permission. One permission covers one day, late or early.
+ * - With nothing left to cover it: halfDayMinutes worked = half day, less = absent.
+ * - No overtime is counted.
+ * - An approved half-day leave needs only halfDayMinutes worked that day.
+ */
+function evaluateFlexi(ctx: DayContext, firstIn: Date, lastOut: Date): DayResult {
+  const { shift, date } = ctx;
+  const earliest = istDateTime(date, shift.startTime);
+  const latest = istDateTime(date, shift.latestStart!);
+  const start = firstIn < earliest ? earliest : firstIn;
+  const worked = Math.max(0, minutesBetween(start, lastOut));
+  const lateBy = Math.max(0, minutesBetween(latest, firstIn));
+  const permMin = shift.permissionMinutes ?? 120;
+  const permLeft = (shift.permissionsPerMonth ?? 2) - (ctx.permissionsUsed ?? 0) > 0;
+  const graceLeft = (shift.graceUsesPerMonth ?? 3) - (ctx.graceUsed ?? 0) > 0;
+  const base = {
+    firstIn, lastOut, workedMinutes: worked, lateMinutes: lateBy, otMinutes: 0,
+    leaveCode: null as string | null, permissionUsed: false, graceUsed: false,
+  };
+  const partial = (): DayResult => ({ ...base, status: worked >= shift.halfDayMinutes ? "HALF_DAY" : "ABSENT" });
+
+  if (ctx.halfDayLeaveCode) {
+    return worked >= shift.halfDayMinutes
+      ? { ...base, status: "HALF_DAY", leaveCode: ctx.halfDayLeaveCode }
+      : { ...base, status: "ABSENT", leaveCode: ctx.halfDayLeaveCode };
+  }
+
+  const shortfall = shift.fullDayMinutes - worked;
+  if (lateBy > permMin) return partial();
+  if (lateBy > 0) {
+    // Late within the permission window: one permission covers it if enough hours are worked.
+    if (permLeft && shortfall <= permMin) return { ...base, status: "PRESENT", permissionUsed: true };
+    return partial();
+  }
+  if (shortfall <= 0) return { ...base, status: "PRESENT" };
+  if (shortfall <= shift.graceMinutes && graceLeft) return { ...base, status: "PRESENT", graceUsed: true };
+  if (shortfall <= permMin && permLeft) return { ...base, status: "PRESENT", permissionUsed: true };
+  return partial();
 }

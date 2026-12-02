@@ -1,14 +1,19 @@
 import { revalidatePath } from "next/cache";
 import { requireUser, type SessionUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
-import { processDate, processRange } from "@/lib/server/attendance-service";
+import { reprocessFrom } from "@/lib/server/attendance-service";
+import { creditCompOff } from "@/lib/server/leave-service";
+import { BALANCE_TRACKED } from "@/lib/domain/leave-policy";
 import { audit } from "@/lib/server/audit";
 import { fmtDate, fmtDay } from "@/components/format";
 import { CardHead, Empty, PageHead, Person } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
-/** Admins approve anyone; managers approve their direct reports (never themselves). */
+const FLAG_LABEL: Record<string, string> = { "over-limit": "Over the 2-day monthly limit", "short-notice": "Short notice" };
+const HALF_LABEL: Record<string, string> = { FIRST: "first half", SECOND: "second half" };
+
+/** The Director (admin) approves everyone; managers approve their direct reports (never themselves). */
 function scopeFor(user: SessionUser) {
   return user.role === "ADMIN"
     ? { employeeId: { not: user.id } }
@@ -18,9 +23,10 @@ function scopeFor(user: SessionUser) {
 export default async function ApprovalsPage() {
   const user = await requireUser(["ADMIN", "MANAGER"]);
   const scope = scopeFor(user);
-  const [leaves, regs] = await Promise.all([
+  const [leaves, regs, claims] = await Promise.all([
     prisma.leaveRequest.findMany({ where: { status: "PENDING", ...scope }, include: { employee: true, leaveType: true }, orderBy: { createdAt: "asc" } }),
     prisma.regularisation.findMany({ where: { status: "PENDING", ...scope }, include: { employee: true }, orderBy: { createdAt: "asc" } }),
+    prisma.compOffClaim.findMany({ where: { status: "PENDING", ...scope }, include: { employee: true }, orderBy: { createdAt: "asc" } }),
   ]);
 
   async function decideLeave(form: FormData) {
@@ -34,14 +40,14 @@ export default async function ApprovalsPage() {
       await tx.leaveRequest.update({
         where: { id }, data: { status: approve ? "APPROVED" : "REJECTED", approverId: u.id, decidedAt: new Date() },
       });
-      if (approve && req.leaveType.annualQuota.gt(0)) {
+      if (approve && BALANCE_TRACKED.has(req.leaveType.code)) {
         await tx.leaveLedger.create({
           data: { employeeId: req.employeeId, leaveTypeId: req.leaveTypeId, days: req.days.neg(), reason: `Leave #${id}`, requestId: id },
         });
       }
     });
     await audit(u.id, approve ? "approve" : "reject", "LeaveRequest", id);
-    if (approve) await processRange(fmtDate(req.fromDate), fmtDate(req.toDate));
+    if (approve) await reprocessFrom(fmtDate(req.fromDate));
     revalidatePath("/approvals");
   }
 
@@ -54,7 +60,20 @@ export default async function ApprovalsPage() {
     if (!reg) return;
     await prisma.regularisation.update({ where: { id }, data: { status: approve ? "APPROVED" : "REJECTED", approverId: u.id, decidedAt: new Date() } });
     await audit(u.id, approve ? "approve" : "reject", "Regularisation", id);
-    if (approve) await processDate(fmtDate(reg.date));
+    if (approve) await reprocessFrom(fmtDate(reg.date));
+    revalidatePath("/approvals");
+  }
+
+  async function decideCompOff(form: FormData) {
+    "use server";
+    const u = await requireUser(["ADMIN", "MANAGER"]);
+    const id = Number(form.get("id"));
+    const approve = form.get("decision") === "approve";
+    const claim = await prisma.compOffClaim.findFirst({ where: { id, status: "PENDING", ...scopeFor(u) } });
+    if (!claim) return;
+    await prisma.compOffClaim.update({ where: { id }, data: { status: approve ? "APPROVED" : "REJECTED", approverId: u.id, decidedAt: new Date() } });
+    if (approve) await creditCompOff(claim.employeeId, fmtDate(claim.date), Number(claim.days), id);
+    await audit(u.id, approve ? "approve" : "reject", "CompOffClaim", id);
     revalidatePath("/approvals");
   }
 
@@ -76,7 +95,7 @@ export default async function ApprovalsPage() {
 
   return (
     <>
-      <PageHead title="Approvals" sub={leaves.length + regs.length === 0 ? "You are all caught up." : `${leaves.length + regs.length} request(s) waiting for you.`} />
+      <PageHead title="Approvals" sub={leaves.length + regs.length + claims.length === 0 ? "You are all caught up." : `${leaves.length + regs.length + claims.length} request(s) waiting for you.`} />
 
       <div className="card flush table-wrap">
         <CardHead icon="calendar" title="Leave requests"><span className="badge plain">{leaves.length}</span></CardHead>
@@ -85,7 +104,11 @@ export default async function ApprovalsPage() {
           <tbody>
             {leaves.map((l) => (
               <tr key={l.id}>
-                <td><Person name={l.employee.name} sub={l.employee.code} /></td><td>{l.leaveType.name}</td><td>{fmtDay(l.fromDate)}</td><td>{fmtDay(l.toDate)}</td>
+                <td><Person name={l.employee.name} sub={l.employee.code} /></td>
+                <td>
+                  {l.leaveType.name}{l.halfDay && <span className="muted"> ({HALF_LABEL[l.halfDay]})</span>}
+                  {l.flags.map((f) => <div key={f}><span className="badge s-HALF_DAY">{FLAG_LABEL[f] ?? f}</span></div>)}
+                </td><td>{fmtDay(l.fromDate)}</td><td>{fmtDay(l.toDate)}</td>
                 <td>{String(l.days)}</td><td className="wrap">{l.reason}</td><td><Buttons id={l.id} action={decideLeave} /></td>
               </tr>
             ))}
@@ -108,6 +131,22 @@ export default async function ApprovalsPage() {
           </tbody>
         </table>
         {regs.length === 0 && <Empty icon="check">No punch corrections waiting.</Empty>}
+      </div>
+
+      <div className="card flush table-wrap">
+        <CardHead icon="sun" title="Comp-off claims"><span className="badge plain">{claims.length}</span></CardHead>
+        <table>
+          <thead><tr><th>Employee</th><th>Date worked</th><th>Days</th><th>Work done</th><th></th></tr></thead>
+          <tbody>
+            {claims.map((c) => (
+              <tr key={c.id}>
+                <td><Person name={c.employee.name} sub={c.employee.code} /></td><td>{fmtDay(c.date)}</td><td>{String(c.days)}</td>
+                <td className="wrap">{c.reason}</td><td><Buttons id={c.id} action={decideCompOff} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {claims.length === 0 && <Empty icon="check">No comp-off claims waiting.</Empty>}
       </div>
     </>
   );

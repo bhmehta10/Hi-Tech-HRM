@@ -9,14 +9,14 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const device = await authoriseDevice(url.searchParams.get("SN"));
+  const device = await authoriseDevice(url.searchParams.get("SN"), req);
   if (!device) return text("Unknown device", 403);
   return text(handshakeResponse(device.serial, device.attStamp));
 }
 
 export async function POST(req: Request) {
   const url = new URL(req.url);
-  const device = await authoriseDevice(url.searchParams.get("SN"));
+  const device = await authoriseDevice(url.searchParams.get("SN"), req);
   if (!device) return text("Unknown device", 403);
   const table = url.searchParams.get("table");
   const body = await req.text();

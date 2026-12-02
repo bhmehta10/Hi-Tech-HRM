@@ -67,21 +67,42 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     const { employees: rows, rejected } = parseEmployeeList(await file.text());
     if (rows.length === 0) redirect("/admin/employees?msg=import-empty");
 
-    const [existing, shift, depts] = await Promise.all([
-      prisma.employee.findMany({ select: { code: true, deviceUserId: true, email: true } }),
+    const replace = form.get("replace") === "on";
+    const [shift, depts] = await Promise.all([
       prisma.shift.findFirst({ where: { name: "Flexi" } }).then((s) => s ?? prisma.shift.findFirstOrThrow({ orderBy: { id: "asc" } })),
       prisma.department.findMany(),
     ]);
-    const codes = new Set(existing.map((e) => e.code.toLowerCase()));
-    const deviceIds = new Set(existing.map((e) => e.deviceUserId).filter(Boolean));
+    const fileCodes = new Set(rows.map((r) => r.code.toLowerCase()));
+
+    // Replace mode: everyone not in the file (except HR admins and you) is switched off and
+    // releases their machine number, so the file becomes the new list. Nothing is erased:
+    // past attendance and leave stay, and anyone can be switched back on from this page.
+    let removed = 0;
+    if (replace) {
+      const others = await prisma.employee.findMany({ where: { role: { not: "ADMIN" }, id: { not: u.id } }, select: { id: true, code: true, active: true, deviceUserId: true } });
+      for (const e of others) {
+        if (fileCodes.has(e.code.toLowerCase())) continue;
+        if (e.active || e.deviceUserId) {
+          await prisma.employee.update({ where: { id: e.id }, data: { active: false, deviceUserId: null } });
+          removed++;
+        }
+      }
+    }
+
+    const existing = await prisma.employee.findMany({ select: { id: true, code: true, deviceUserId: true, email: true } });
+    const byCode = new Map(existing.map((e) => [e.code.toLowerCase(), e]));
+    const deviceOwner = new Map(existing.filter((e) => e.deviceUserId).map((e) => [e.deviceUserId as string, e.id]));
     const emails = new Set(existing.map((e) => e.email).filter(Boolean));
     const deptIds = new Map(depts.map((d) => [d.name.toLowerCase(), d.id]));
     const passwordHash = await hashPassword(password);
     const defaultJoin = `${new Date().getFullYear()}-01-01`;
 
-    let added = 0;
+    let added = 0, updated = 0;
     for (const r of rows) {
-      if (codes.has(r.code.toLowerCase()) || deviceIds.has(r.deviceUserId)) continue;
+      const current = byCode.get(r.code.toLowerCase());
+      const owner = deviceOwner.get(r.deviceUserId);
+      if (owner !== undefined && owner !== current?.id) continue; // machine number belongs to someone else
+      if (current && !replace) continue; // without replace, people already here are left alone
       let departmentId: number | undefined;
       if (r.department) {
         departmentId = deptIds.get(r.department.toLowerCase());
@@ -91,21 +112,35 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
         }
       }
       const email = r.email && !emails.has(r.email) ? r.email : undefined;
-      await prisma.employee.create({
-        data: {
-          code: r.code, name: r.name, deviceUserId: r.deviceUserId, phone: r.phone, email, departmentId,
-          joinDate: dateOnly(r.joinDate ?? defaultJoin), shiftId: shift.id, passwordHash, active: r.active,
-        },
-      });
-      codes.add(r.code.toLowerCase()); deviceIds.add(r.deviceUserId); if (email) emails.add(email);
-      added++;
+      if (current) {
+        await prisma.employee.update({
+          where: { id: current.id },
+          data: {
+            name: r.name, deviceUserId: r.deviceUserId, active: r.active,
+            ...(r.phone ? { phone: r.phone } : {}), ...(email ? { email } : {}),
+            ...(departmentId ? { departmentId } : {}), ...(r.joinDate ? { joinDate: dateOnly(r.joinDate) } : {}),
+          },
+        });
+        updated++;
+      } else {
+        const e = await prisma.employee.create({
+          data: {
+            code: r.code, name: r.name, deviceUserId: r.deviceUserId, phone: r.phone, email, departmentId,
+            joinDate: dateOnly(r.joinDate ?? defaultJoin), shiftId: shift.id, passwordHash, active: r.active,
+          },
+        });
+        byCode.set(r.code.toLowerCase(), { id: e.id, code: e.code, deviceUserId: e.deviceUserId, email: e.email });
+        added++;
+      }
+      deviceOwner.set(r.deviceUserId, byCode.get(r.code.toLowerCase())!.id);
+      if (email) emails.add(email);
     }
-    await audit(u.id, "import", "Employee", undefined, { received: rows.length, added, rejected: rejected.length });
+    await audit(u.id, "import", "Employee", undefined, { received: rows.length, added, updated, removed, replace, rejected: rejected.length });
     // Punches that arrived before these people existed now count towards their attendance.
     const today = istDateString(new Date());
-    if (added > 0) await processRange(addDays(today, -31), today);
+    if (added + updated + removed > 0) await processRange(addDays(today, -31), today);
     revalidatePath("/admin/employees");
-    redirect(`/admin/employees?msg=imported-${added}-${rows.length - added + rejected.length}`);
+    redirect(`/admin/employees?msg=imported-${added}-${rows.length - added - updated + rejected.length}-${updated}-${removed}`);
   }
 
   async function toggleActive(form: FormData) {
@@ -149,7 +184,9 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
         <table>
           <thead><tr><th>Employee</th><th>Role</th><th>Department</th><th>Shift</th><th>Reports to</th><th>Device ID</th><th>Joined</th><th></th></tr></thead>
           <tbody>
-            {employees.map((e) => (
+            {[...employees]
+              .sort((a, b) => Number(b.active) - Number(a.active) || a.code.localeCompare(b.code, undefined, { numeric: true }))
+              .map((e) => (
               <tr key={e.id} className={e.active ? undefined : "off"}>
                 <td><Person name={e.name} sub={e.code} /></td>
                 <td><span className={`badge plain r-${e.role}`}>{ROLE_LABEL[e.role]}</span></td>
@@ -200,12 +237,26 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
       <div className="card" id="import">
         <CardHead icon="upload" title="Add many employees from a file" />
         <p className="sub">Upload a list from your old attendance software (CSV with a code and a name on each line). Each code is also used as the person&apos;s number on the fingerprint machine. People marked as resigned are added as inactive, and people already on the list are skipped.</p>
-        {msg?.startsWith("imported-") && <Alert>{msg.split("-")[1]} employees added{Number(msg.split("-")[2]) > 0 ? `, ${msg.split("-")[2]} skipped (already present or incomplete)` : ""}.</Alert>}
+        {msg?.startsWith("imported-") && (() => {
+          const [, added, skipped, updated = "0", removed = "0"] = msg.split("-");
+          return (
+            <Alert>
+              {added} employees added
+              {Number(updated) > 0 ? `, ${updated} updated` : ""}
+              {Number(removed) > 0 ? `, ${removed} not in the file switched off` : ""}
+              {Number(skipped) > 0 ? `, ${skipped} skipped (already present or incomplete)` : ""}.
+            </Alert>
+          );
+        })()}
         {msg === "import-invalid" && <Alert kind="error">Please choose a file and type a starting password of 8 or more characters.</Alert>}
         {msg === "import-empty" && <Alert kind="error">No employees were found in that file. It needs a code and a name on each line.</Alert>}
         <form action={importEmployees} className="inline">
           <input type="file" name="file" accept=".csv,.txt" required />
           <label className="grow">Starting password for everyone<input name="password" type="password" minLength={8} placeholder="8+ characters" required /></label>
+          <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input type="checkbox" name="replace" />
+            Replace the whole list with this file (people not in it are switched off; HR admins are kept)
+          </label>
           <button className="secondary">Import</button>
         </form>
       </div>

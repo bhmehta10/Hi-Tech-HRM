@@ -29,12 +29,18 @@ export function logDeviceHit(req: Request, result: string) {
   store.hits.push({
     at: new Date(),
     method: req.method,
-    path: url.pathname,
+    path: url.pathname + (url.searchParams.get("table") ? `?table=${url.searchParams.get("table")}` : ""),
     serial: url.searchParams.get("SN"),
     ip: clientIp(req),
     result,
   });
   if (store.hits.length > 50) store.hits.shift();
+}
+
+/** Adds detail (e.g. how many punches were stored) to the newest log entry. */
+export function noteDeviceHitDetail(detail: string) {
+  const last = store.hits.at(-1);
+  if (last) last.result = `${last.result} · ${detail}`;
 }
 
 export function recentUnknownDevices() {

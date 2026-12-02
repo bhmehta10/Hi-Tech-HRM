@@ -20,14 +20,17 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export default async function SetupPage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
   await requireUser(["ADMIN"]);
   const { msg } = await searchParams;
-  const [devices, holidays, shifts, departments, employees, leaveTypes] = await Promise.all([
+  const [devices, holidays, shifts, departments, employees, leaveTypes, latestPunches, everyone] = await Promise.all([
     prisma.device.findMany({ orderBy: { serial: "asc" } }),
     prisma.holiday.findMany({ where: { date: { gte: dateOnly(`${new Date().getFullYear()}-01-01`) } }, orderBy: { date: "asc" } }),
     prisma.shift.findMany({ orderBy: { name: "asc" } }),
     prisma.department.findMany({ orderBy: { name: "asc" } }),
     prisma.employee.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
     prisma.leaveType.findMany({ where: { active: true, code: { in: [...BALANCE_TRACKED] } }, orderBy: { id: "asc" } }),
+    prisma.rawPunch.findMany({ where: { source: "device" }, orderBy: { receivedAt: "desc" }, take: 10 }),
+    prisma.employee.findMany({ where: { deviceUserId: { not: null } }, select: { deviceUserId: true, name: true, active: true } }),
   ]);
+  const byDeviceId = new Map(everyone.map((e) => [e.deviceUserId as string, e]));
 
   async function addDevice(form: FormData) {
     "use server";
@@ -160,6 +163,27 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+          </details>
+          <details style={{ marginBottom: 16 }}>
+            <summary>Latest punches from the machine ({latestPunches.length})</summary>
+            {latestPunches.length === 0 ? (
+              <p className="muted">No punches have arrived from a machine yet.</p>
+            ) : (
+              <div className="list">
+                {latestPunches.map((p) => {
+                  const emp = byDeviceId.get(p.deviceUserId);
+                  return (
+                    <div key={p.id}>
+                      <div>
+                        <b style={{ fontWeight: 600 }}>{fmtStamp(p.punchTime)}</b> · machine user ID {p.deviceUserId} ·{" "}
+                        {emp ? `${emp.name}${emp.active ? "" : " (inactive)"}` : "no employee has this Device user ID yet"}
+                        <div className="muted">received {fmtStamp(p.receivedAt)}</div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </details>

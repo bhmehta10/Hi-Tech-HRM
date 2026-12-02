@@ -5,7 +5,37 @@ import { prisma } from "./db";
  * Kept in memory only (cleared on restart). Shown on the Setup page so a typo in the
  * registered serial is easy to spot when a device stays "Offline".
  */
-const unknownAttempts = new Map<string, { at: Date; ip: string | null; count: number }>();
+type Store = {
+  unknown: Map<string, { at: Date; ip: string | null; count: number }>;
+  hits: DeviceHit[];
+};
+export type DeviceHit = { at: Date; method: string; path: string; serial: string | null; ip: string | null; result: string };
+// On globalThis so route handlers and pages share one copy inside the server process.
+const g = globalThis as unknown as { __hrmDeviceStore?: Store };
+const store: Store = (g.__hrmDeviceStore ??= { unknown: new Map(), hits: [] });
+const unknownAttempts = store.unknown;
+
+function clientIp(req?: Request) {
+  return req?.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+}
+
+/** Every request a machine makes to /iclock, newest first (last 50, memory only). */
+export function recentDeviceHits(): DeviceHit[] {
+  return [...store.hits].reverse();
+}
+
+export function logDeviceHit(req: Request, result: string) {
+  const url = new URL(req.url);
+  store.hits.push({
+    at: new Date(),
+    method: req.method,
+    path: url.pathname,
+    serial: url.searchParams.get("SN"),
+    ip: clientIp(req),
+    result,
+  });
+  if (store.hits.length > 50) store.hits.shift();
+}
 
 export function recentUnknownDevices() {
   return [...unknownAttempts.entries()]
@@ -14,7 +44,7 @@ export function recentUnknownDevices() {
 }
 
 function noteUnknown(serial: string, req?: Request) {
-  const ip = req?.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const ip = clientIp(req);
   const prev = unknownAttempts.get(serial);
   unknownAttempts.set(serial, { at: new Date(), ip, count: (prev?.count ?? 0) + 1 });
   if (unknownAttempts.size > 20) {
@@ -31,16 +61,22 @@ function noteUnknown(serial: string, req?: Request) {
  */
 export async function authoriseDevice(rawSerial: string | null, req?: Request) {
   const serial = rawSerial?.trim();
-  if (!serial) return null;
+  if (!serial) {
+    if (req) logDeviceHit(req, "Refused: no serial (SN) sent");
+    return null;
+  }
   const existing = await prisma.device.findFirst({
     where: { serial: { equals: serial, mode: "insensitive" } },
   });
   if (existing) {
+    if (req) logDeviceHit(req, "OK");
     return prisma.device.update({ where: { id: existing.id }, data: { lastSeenAt: new Date() } });
   }
   if (process.env.DEVICE_AUTO_REGISTER === "true") {
+    if (req) logDeviceHit(req, "OK (new device added)");
     return prisma.device.create({ data: { serial, name: `Auto ${serial}`, lastSeenAt: new Date() } });
   }
+  if (req) logDeviceHit(req, "Refused: serial not registered");
   noteUnknown(serial, req);
   return null;
 }

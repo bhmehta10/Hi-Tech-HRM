@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { audit } from "@/lib/server/audit";
+import { recentUnknownDevices } from "@/lib/server/device-service";
 import { parseAttlog } from "@/lib/domain/essl";
 import { processDate, reprocessFrom } from "@/lib/server/attendance-service";
 import { BALANCE_TRACKED } from "@/lib/domain/leave-policy";
@@ -135,6 +136,13 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
                 );
               })}
             </div>
+          )}
+          {recentUnknownDevices().length > 0 && (
+            <Alert kind="warn">
+              A machine tried to connect with a serial number that is not registered here:{" "}
+              {recentUnknownDevices().map((u) => `${u.serial} (last tried ${fmtStamp(u.at)}, ${u.count} times)`).join("; ")}.
+              If this is your machine, add that exact serial below.
+            </Alert>
           )}
           <form action={addDevice} className="inline">
             <label className="grow">Serial number<input name="serial" required /></label>

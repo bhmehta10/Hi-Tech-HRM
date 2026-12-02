@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { audit } from "@/lib/server/audit";
-import { recentUnknownDevices } from "@/lib/server/device-service";
+import { recentDeviceHits, recentUnknownDevices } from "@/lib/server/device-service";
 import { parseAttlog } from "@/lib/domain/essl";
 import { processDate, reprocessFrom } from "@/lib/server/attendance-service";
 import { BALANCE_TRACKED } from "@/lib/domain/leave-policy";
@@ -144,6 +144,25 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
               If this is your machine, add that exact serial below.
             </Alert>
           )}
+          <details style={{ marginBottom: 16 }}>
+            <summary>Connection log ({recentDeviceHits().length} recent requests since the server last restarted)</summary>
+            {recentDeviceHits().length === 0 ? (
+              <p className="muted">No machine has contacted the server since it last restarted.</p>
+            ) : (
+              <div className="list">
+                {recentDeviceHits().map((h, i) => (
+                  <div key={i}>
+                    <div>
+                      <b style={{ fontWeight: 600 }}>{fmtStamp(h.at)}</b> · {h.result}
+                      <div className="muted">
+                        {h.method} {h.path} · serial {h.serial ?? "none"} · from {h.ip ?? "unknown"}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </details>
           <form action={addDevice} className="inline">
             <label className="grow">Serial number<input name="serial" required /></label>
             <label className="grow">Name<input name="name" placeholder="Main gate" /></label>

@@ -70,9 +70,13 @@ model Employee {
   code            String      @unique
   name            String
   email           String?     @unique
+  /// What the person types to sign in: their first name in lowercase, made unique (see login-name.ts)
+  loginName       String?     @unique
   phone           String?
   role            Role        @default(EMPLOYEE)
   passwordHash    String
+  /// True after an HR admin sets or resets the password: the employee picks their own at next sign-in
+  mustChangePassword Boolean  @default(true)
   joinDate        DateTime    @db.Date
   /// Probation length from joinDate; the Director can extend it
   probationMonths Int         @default(6)

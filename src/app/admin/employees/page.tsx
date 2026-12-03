@@ -5,6 +5,8 @@ import { Prisma } from "@prisma/client";
 import { hashPassword, requireUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { audit } from "@/lib/server/audit";
+import { ensureLoginNames } from "@/lib/server/login-names";
+import { normaliseLoginName } from "@/lib/domain/login-name";
 import { addDays, dateOnly, istDateString } from "@/lib/domain/time";
 import { parseEmployeeList } from "@/lib/domain/employee-import";
 import { processRange } from "@/lib/server/attendance-service";
@@ -30,9 +32,10 @@ const NewEmployee = z.object({
   password: z.string().min(8),
 });
 
-export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
+export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ msg?: string; who?: string }> }) {
   await requireUser(["ADMIN"]);
-  const { msg } = await searchParams;
+  const { msg, who } = await searchParams;
+  await ensureLoginNames();
   const [employees, shifts, departments] = await Promise.all([
     prisma.employee.findMany({ include: { shift: true, department: true, manager: true }, orderBy: { code: "asc" } }),
     prisma.shift.findMany(),
@@ -47,7 +50,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     const { password, joinDate, ...rest } = parsed.data;
     try {
       const e = await prisma.employee.create({
-        data: { ...rest, joinDate: dateOnly(joinDate), passwordHash: await hashPassword(password) },
+        data: { ...rest, joinDate: dateOnly(joinDate), passwordHash: await hashPassword(password), mustChangePassword: true },
       });
       await audit(u.id, "create", "Employee", e.id);
     } catch (err) {
@@ -126,7 +129,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
         const e = await prisma.employee.create({
           data: {
             code: r.code, name: r.name, deviceUserId: r.deviceUserId, phone: r.phone, email, departmentId,
-            joinDate: dateOnly(r.joinDate ?? defaultJoin), shiftId: shift.id, passwordHash, active: r.active,
+            joinDate: dateOnly(r.joinDate ?? defaultJoin), shiftId: shift.id, passwordHash, mustChangePassword: true, active: r.active,
           },
         });
         byCode.set(r.code.toLowerCase(), { id: e.id, code: e.code, deviceUserId: e.deviceUserId, email: e.email });
@@ -141,6 +144,27 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     if (added + updated + removed > 0) await processRange(addDays(today, -31), today);
     revalidatePath("/admin/employees");
     redirect(`/admin/employees?msg=imported-${added}-${rows.length - added - updated + rejected.length}-${updated}-${removed}`);
+  }
+
+  async function updateLogin(form: FormData) {
+    "use server";
+    const u = await requireUser(["ADMIN"]);
+    const id = Number(form.get("id"));
+    const typedName = String(form.get("loginName") ?? "").trim();
+    const loginName = typedName ? normaliseLoginName(typedName) : "";
+    const password = String(form.get("password") ?? "");
+    if (!id || (!loginName && !password) || (typedName && !loginName) || (password && password.length < 8)) redirect("/admin/employees?msg=login-invalid#login");
+    if (loginName && (await prisma.employee.findFirst({ where: { loginName, id: { not: id } } }))) redirect("/admin/employees?msg=login-taken#login");
+    const emp = await prisma.employee.update({
+      where: { id },
+      data: {
+        ...(loginName ? { loginName } : {}),
+        ...(password ? { passwordHash: await hashPassword(password), mustChangePassword: id !== u.id } : {}),
+      },
+    });
+    await audit(u.id, password ? "reset-password" : "update-login", "Employee", id, loginName ? { loginName } : undefined);
+    revalidatePath("/admin/employees");
+    redirect(`/admin/employees?msg=login-saved&who=${encodeURIComponent(`${emp.name} (${emp.loginName})`)}#login`);
   }
 
   async function toggleActive(form: FormData) {
@@ -188,8 +212,8 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
               .sort((a, b) => Number(b.active) - Number(a.active) || a.code.localeCompare(b.code, undefined, { numeric: true }))
               .map((e) => (
               <tr key={e.id} className={e.active ? undefined : "off"}>
-                <td><Person name={e.name} sub={e.code} /></td>
-                <td><span className={`badge plain r-${e.role}`}>{ROLE_LABEL[e.role]}</span></td>
+                <td><Person name={e.name} sub={`${e.code}${e.loginName ? ` · login: ${e.loginName}` : ""}`} /></td>
+                <td><span className={`badge plain r-${e.role}`}>{ROLE_LABEL[e.role]}</span>{e.active && e.mustChangePassword && <> <span className="badge s-MISSED_PUNCH" title="Has not chosen their own password yet">Not signed in yet</span></>}</td>
                 <td>{e.department?.name ?? "–"}</td><td>{e.shift.name}</td>
                 <td>{e.manager?.name ?? "–"}</td><td>{e.deviceUserId ?? <span className="badge s-ABSENT">Not linked</span>}</td><td>{fmtDayYear(e.joinDate)}</td>
                 <td className="num"><form action={toggleActive}><input type="hidden" name="id" value={e.id} /><button className={`small ${e.active ? "danger" : "secondary"}`}>{e.active ? "Deactivate" : "Activate"}</button></form></td>
@@ -218,6 +242,20 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
           <label>Reports to<select name="managerId"><option value="">–</option>{employees.filter((e) => e.active && e.role !== "EMPLOYEE").map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
           <label>Temporary password<input name="password" type="password" minLength={8} placeholder="8+ characters" required /></label>
           <button type="submit">Add employee</button>
+        </form>
+      </div>
+
+      <div className="card" id="login">
+        <CardHead icon="lock" title="Login name and password" />
+        <p className="sub">Staff sign in with their login name (their first name; if two people share a first name, the second one gets their surname initial added, e.g. rahuls). Capital letters don&apos;t matter. To reset a forgotten password, type a temporary one here and tell the person; they choose their own the next time they sign in.</p>
+        {msg === "login-saved" && <Alert>Saved{who ? ` for ${who}` : ""}.</Alert>}
+        {msg === "login-invalid" && <Alert kind="error">Please type a new login name (letters or numbers) or a temporary password of 8 or more characters.</Alert>}
+        {msg === "login-taken" && <Alert kind="error">Someone else already has that login name. Please pick another, e.g. add the surname initial.</Alert>}
+        <form action={updateLogin} className="fields">
+          <label>Employee<select name="id">{employees.filter((e) => e.active).map((e) => <option key={e.id} value={e.id}>{e.name} (login: {e.loginName ?? "–"})</option>)}</select></label>
+          <label>New login name<input name="loginName" placeholder="Keep as is" autoCapitalize="none" autoComplete="off" /></label>
+          <label>Temporary password<input name="password" type="text" minLength={8} placeholder="Keep as is" autoComplete="off" /></label>
+          <button type="submit" className="secondary">Save</button>
         </form>
       </div>
 

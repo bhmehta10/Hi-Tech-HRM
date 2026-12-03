@@ -35,7 +35,7 @@ async function main() {
     where: { code },
     create: {
       code, name: process.env.ADMIN_NAME ?? "HR Admin", role: "ADMIN",
-      passwordHash: await bcrypt.hash(password, 10),
+      passwordHash: await bcrypt.hash(password, 10), mustChangePassword: false,
       joinDate: new Date(`${new Date().getFullYear()}-01-01T00:00:00Z`), shiftId: shift.id,
     },
     update: {},

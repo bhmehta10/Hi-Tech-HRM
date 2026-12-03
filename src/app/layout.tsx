@@ -36,11 +36,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const user = await currentUser();
   const isAdmin = user?.role === "ADMIN";
   const canApprove = user && user.role !== "EMPLOYEE";
-  const items: NavItem[] = [
+  const items: NavItem[] = user?.mustChangePassword ? [{ href: "/password", label: "Choose password", icon: "lock" }] : [
     { href: "/", label: "Home", icon: "home" },
     { href: "/attendance", label: "Attendance", icon: "clock" },
     { href: "/leave", label: "Leave", icon: "calendar" },
     { href: "/salary", label: "Salary slips", icon: "rupee" },
+    { href: "/password", label: "My password", icon: "lock" },
     ...(canApprove ? [{ href: "/approvals", label: "Approvals", icon: "check" }] : []),
     ...(isAdmin
       ? [

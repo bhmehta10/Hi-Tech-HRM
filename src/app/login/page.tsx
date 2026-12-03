@@ -30,10 +30,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="box">
           <div className="brand"><Logo height={30} /><span>HRM</span></div>
           <h2>Welcome back</h2>
-          <p className="muted" style={{ marginBottom: 22 }}>Sign in with your employee code or email.</p>
-          {error && <Alert kind="error">Wrong code or password. Please try again.</Alert>}
+          <p className="muted" style={{ marginBottom: 22 }}>Sign in with your first name.</p>
+          {error && <Alert kind="error">Wrong name or password. Please try again.</Alert>}
           <form action={doLogin} className="stack">
-            <label>Employee code or email<input name="code" required autoComplete="username" autoFocus /></label>
+            <label>Login name<input name="code" placeholder="Your first name, e.g. rahul" autoCapitalize="none" autoCorrect="off" spellCheck={false} required autoComplete="username" autoFocus /></label>
             <label>Password<input name="password" type="password" required autoComplete="current-password" /></label>
             <button type="submit">Sign in</button>
           </form>

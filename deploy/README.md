@@ -5,7 +5,8 @@ the portal HTTPS and leaves the biometric device on plain HTTP.
 
 | What | Address | Notes |
 |---|---|---|
-| Web portal | `https://<domain>/` | Let's Encrypt certificate, renewed automatically |
+| Web portal | `https://hrm.hitechchemicals.in/` | Let's Encrypt certificate, renewed automatically |
+| Web portal (first-setup name) | `https://<ip-with-dashes>.sslip.io/` | Still works, for old bookmarks |
 | eSSL device push | `http://<domain or IP>:80/iclock/*` | Plain HTTP, never redirected |
 | Older device setting | `http://<domain or IP>:8081/iclock/*` | Same, devices only |
 | Anything else on HTTP | redirected to HTTPS | |
@@ -83,12 +84,16 @@ docker compose logs -f caddy         # web server / certificate log
 gunzip -c backups/hrm-2026-12-01.sql.gz | docker compose exec -T db psql -U hrm -d hrm
 ```
 
-## Using your own domain later
+## The company web address
 
-1. At your domain registrar, add an **A record**, for example `hrm` → the droplet's IP.
-2. In the droplet console: `bash /opt/hrm/deploy/provision.sh --domain hrm.yourcompany.in`
-   (keeps all data and passwords; Caddy fetches a new certificate within a minute).
-3. On the device, change Server Address to the new name.
+The portal is at **https://hrm.hitechchemicals.in/** (`PORTAL_DOMAIN` in `docker-compose.yml`).
+It needs one **A record** in the hitechchemicals.in domain settings (kept at Wix):
+host `hrm` → the droplet's IP. The first-setup sslip.io name keeps working alongside it.
+
+To use a different name, add its A record, then put `PORTAL_DOMAIN="that.name"` in
+`/opt/hrm/.env` and run `./deploy/deploy.sh`. Caddy fetches the certificate within a minute.
+
+The device does not use either name: it keeps pushing to the bare IP, port 8081.
 
 ## Running somewhere else
 

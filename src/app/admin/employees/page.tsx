@@ -153,16 +153,21 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     const typedName = String(form.get("loginName") ?? "").trim();
     const loginName = typedName ? normaliseLoginName(typedName) : "";
     const password = String(form.get("password") ?? "");
-    if (!id || (!loginName && !password) || (typedName && !loginName) || (password && password.length < 8)) redirect("/admin/employees?msg=login-invalid#login");
+    const roleIn = String(form.get("role") ?? "");
+    const role = roleIn === "ADMIN" || roleIn === "MANAGER" || roleIn === "EMPLOYEE" ? roleIn : undefined;
+    if (!id || (!loginName && !password && !role) || (typedName && !loginName) || (password && password.length < 8)) redirect("/admin/employees?msg=login-invalid#login");
+    // You can't change your own role, so the company can never be left without an HR admin by accident.
+    if (role && id === u.id) redirect("/admin/employees?msg=role-self#login");
     if (loginName && (await prisma.employee.findFirst({ where: { loginName, id: { not: id } } }))) redirect("/admin/employees?msg=login-taken#login");
     const emp = await prisma.employee.update({
       where: { id },
       data: {
         ...(loginName ? { loginName } : {}),
+        ...(role ? { role } : {}),
         ...(password ? { passwordHash: await hashPassword(password), mustChangePassword: id !== u.id } : {}),
       },
     });
-    await audit(u.id, password ? "reset-password" : "update-login", "Employee", id, loginName ? { loginName } : undefined);
+    await audit(u.id, password ? "reset-password" : "update-login", "Employee", id, loginName || role ? { ...(loginName ? { loginName } : {}), ...(role ? { role } : {}) } : undefined);
     revalidatePath("/admin/employees");
     redirect(`/admin/employees?msg=login-saved&who=${encodeURIComponent(`${emp.name} (${emp.loginName})`)}#login`);
   }
@@ -246,14 +251,16 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
       </div>
 
       <div className="card" id="login">
-        <CardHead icon="lock" title="Login name and password" />
-        <p className="sub">Staff sign in with their login name (their first name; if two people share a first name, the second one gets their surname initial added, e.g. rahuls). Capital letters don&apos;t matter. To reset a forgotten password, type a temporary one here and tell the person; they choose their own the next time they sign in.</p>
+        <CardHead icon="lock" title="Login name, password and role" />
+        <p className="sub">Staff sign in with their login name (their first name; if two people share a first name, the second one gets their surname initial added, e.g. rahuls). Capital letters don&apos;t matter. To reset a forgotten password, type a temporary one here and tell the person; they choose their own the next time they sign in. Role: an HR admin sees the Manage pages (Employees, Reports, Salary, Setup) and can approve everyone&apos;s requests; a Manager approves the requests of people who report to them. You can&apos;t change your own role.</p>
         {msg === "login-saved" && <Alert>Saved{who ? ` for ${who}` : ""}.</Alert>}
-        {msg === "login-invalid" && <Alert kind="error">Please type a new login name (letters or numbers) or a temporary password of 8 or more characters.</Alert>}
+        {msg === "login-invalid" && <Alert kind="error">Please type a new login name (letters or numbers), a temporary password of 8 or more characters, or pick a new role.</Alert>}
+        {msg === "role-self" && <Alert kind="error">You can&apos;t change your own role. Ask another HR admin to do it.</Alert>}
         {msg === "login-taken" && <Alert kind="error">Someone else already has that login name. Please pick another, e.g. add the surname initial.</Alert>}
         <form action={updateLogin} className="fields">
-          <label>Employee<select name="id">{employees.filter((e) => e.active).map((e) => <option key={e.id} value={e.id}>{e.name} (login: {e.loginName ?? "–"})</option>)}</select></label>
+          <label>Employee<select name="id">{employees.filter((e) => e.active).map((e) => <option key={e.id} value={e.id}>{e.name} (login: {e.loginName ?? "–"}, {ROLE_LABEL[e.role]})</option>)}</select></label>
           <label>New login name<input name="loginName" placeholder="Keep as is" autoCapitalize="none" autoComplete="off" /></label>
+          <label>Role<select name="role" defaultValue=""><option value="">Keep as is</option><option value="EMPLOYEE">Employee</option><option value="MANAGER">Manager</option><option value="ADMIN">HR admin</option></select></label>
           <label>Temporary password<input name="password" type="text" minLength={8} placeholder="Keep as is" autoComplete="off" /></label>
           <button type="submit" className="secondary">Save</button>
         </form>

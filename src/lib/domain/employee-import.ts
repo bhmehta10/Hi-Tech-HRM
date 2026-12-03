@@ -25,7 +25,7 @@ const HEADINGS: Record<string, Column> = {
   status: "status", employmentstatus: "status",
 };
 
-function splitLine(line: string, sep: string): string[] {
+export function splitLine(line: string, sep: string): string[] {
   const out: string[] = [];
   let cur = "", quoted = false;
   for (let i = 0; i < line.length; i++) {

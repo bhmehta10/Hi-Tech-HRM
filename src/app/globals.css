@@ -198,8 +198,8 @@ button svg, .btn svg { width: 16px; height: 16px; }
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 600; background: var(--neutral-soft); color: var(--neutral); }
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .badge.plain::before { display: none; }
-.s-PRESENT, .s-APPROVED { background: var(--good-soft); color: var(--good); }
-.s-HALF_DAY, .s-MISSED_PUNCH, .s-PENDING { background: var(--warn-soft); color: var(--warn); }
+.s-PRESENT, .s-APPROVED, .s-AT_WORK { background: var(--good-soft); color: var(--good); }
+.s-HALF_DAY, .s-MISSED_PUNCH, .s-PENDING, .s-NOT_IN_YET { background: var(--warn-soft); color: var(--warn); }
 .s-ABSENT, .s-REJECTED { background: var(--bad-soft); color: var(--bad); }
 .s-LEAVE, .s-HOLIDAY { background: var(--info-soft); color: var(--info); }
 .r-ADMIN { background: var(--accent-soft); color: var(--accent-strong); }

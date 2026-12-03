@@ -7,6 +7,7 @@ import { recentDeviceHits, recentUnknownDevices } from "@/lib/server/device-serv
 import { parseAttlog } from "@/lib/domain/essl";
 import { processDate, reprocessFrom } from "@/lib/server/attendance-service";
 import { BALANCE_TRACKED } from "@/lib/domain/leave-policy";
+import { openingBalanceReason, parseOpeningBalances } from "@/lib/domain/opening-balance";
 import { dateOnly, istDateString } from "@/lib/domain/time";
 import { fmtDay, fmtStamp } from "@/components/format";
 import { Alert, CardHead } from "@/components/ui";
@@ -20,6 +21,12 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export default async function SetupPage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
   await requireUser(["ADMIN"]);
   const { msg } = await searchParams;
+  const ob = msg?.match(/^ob-(\d+)-(\d+)-(\d+)$/);
+  const obMsg = msg === "ob-invalid" ? "Choose a file to upload." : ob
+    ? `Opening balances saved for ${ob[1]} ${ob[1] === "1" ? "person" : "people"}.` +
+      (ob[2] !== "0" ? ` ${ob[2]} code(s) didn't match anyone.` : "") +
+      (ob[3] !== "0" ? ` ${ob[3]} row(s) were skipped (repeated code, or a number that isn't whole or half days).` : "")
+    : undefined;
   const [devices, holidays, shifts, departments, employees, leaveTypes, latestPunches, everyone] = await Promise.all([
     prisma.device.findMany({ orderBy: { serial: "asc" } }),
     prisma.holiday.findMany({ where: { date: { gte: dateOnly(`${new Date().getFullYear()}-01-01`) } }, orderBy: { date: "asc" } }),
@@ -83,6 +90,38 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
     const name = String(form.get("name") ?? "").trim();
     if (name) await prisma.department.upsert({ where: { name }, create: { name }, update: {} });
     revalidatePath("/admin/setup");
+  }
+
+  async function uploadOpeningBalances(form: FormData) {
+    "use server";
+    const u = await requireUser(["ADMIN"]);
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) redirect("/admin/setup?msg=ob-invalid");
+    const { rows, rejected } = parseOpeningBalances(await file.text());
+    const [emps, types] = await Promise.all([
+      prisma.employee.findMany({ select: { id: true, code: true } }),
+      prisma.leaveType.findMany({ where: { code: { in: [...BALANCE_TRACKED] } } }),
+    ]);
+    const byCode = new Map(emps.map((e) => [e.code.toLowerCase(), e.id]));
+    const typeId = new Map(types.map((t) => [t.code, t.id]));
+    const reason = openingBalanceReason();
+    let done = 0, unknown = 0;
+    for (const r of rows) {
+      const employeeId = byCode.get(r.code.toLowerCase());
+      if (!employeeId) { unknown++; continue; }
+      for (const [code, days] of Object.entries(r.balances)) {
+        const leaveTypeId = typeId.get(code);
+        if (!leaveTypeId) continue;
+        // Uploading again replaces the earlier opening balance instead of adding to it.
+        await prisma.$transaction([
+          prisma.leaveLedger.deleteMany({ where: { employeeId, leaveTypeId, reason } }),
+          ...(days ? [prisma.leaveLedger.create({ data: { employeeId, leaveTypeId, days, reason } })] : []),
+        ]);
+      }
+      done++;
+    }
+    await audit(u.id, "import", "LeaveLedger", 0, { openingBalances: done, unknown, rejected: rejected.length });
+    redirect(`/admin/setup?msg=ob-${done}-${unknown}-${rejected.length}`);
   }
 
   async function adjustLeave(form: FormData) {
@@ -259,6 +298,21 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
       </div>
 
       <div className="cols">
+        <div className="card">
+          <CardHead icon="calendar" title="Upload opening leave balances" />
+          <p className="sub">
+            Each person&apos;s unused leave as on {openingBalanceReason().replace("Opening balance as on ", "")}, before this system started crediting leave.
+            Download the list, fill in the PL and SL/CL columns (half days as .5, leave a cell blank to skip it), save as CSV and upload.
+            Uploading again replaces the earlier figures.
+          </p>
+          {obMsg && <Alert>{obMsg}</Alert>}
+          <p><a href="/api/export/opening-balances">Download the list to fill in</a></p>
+          <form action={uploadOpeningBalances} className="inline">
+            <input type="file" name="file" accept=".csv,.txt" required />
+            <button className="secondary">Upload</button>
+          </form>
+        </div>
+
         <div className="card">
           <CardHead icon="calendar" title="Leave balance adjustment" />
           <p className="sub">For opening balances when you start, or corrections. Negative days reduce the balance.</p>

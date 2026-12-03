@@ -2,10 +2,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
-import { dateOnly, monthDates, todayIst } from "@/lib/domain/time";
+import { dateOnly, istDateString, monthDates, todayIst } from "@/lib/domain/time";
 import { REGULARISE_PER_MONTH, REGULARISE_WITHIN_WORKING_DAYS, workingDaysBetween } from "@/lib/domain/leave-policy";
 import { isMonthLocked } from "@/lib/server/attendance-service";
-import { StatusBadge } from "@/components/StatusBadge";
+import { liveStatus, StatusBadge } from "@/components/StatusBadge";
 import { fmtDay, fmtHours, fmtMonth, fmtTime, isMonth, thisMonth } from "@/components/format";
 import { Alert, CardHead, Empty, PageHead } from "@/components/ui";
 
@@ -57,7 +57,9 @@ export default async function AttendancePage({
     redirect("/attendance?msg=sent");
   }
 
-  const count = (s: string) => days.filter((d) => d.status === s).length;
+  const todayStr = todayIst();
+  const shown = (d: { date: Date; status: string }) => liveStatus(d.status, istDateString(d.date) === todayStr);
+  const count = (s: string) => days.filter((d) => shown(d) === s).length;
   const lateDays = days.filter((d) => d.lateMinutes > 0).length;
   const permissions = days.filter((d) => d.permissionUsed).length;
   const graces = days.filter((d) => d.graceUsed).length;
@@ -107,7 +109,7 @@ export default async function AttendancePage({
               <tr key={d.id} className={d.status === "WEEKLY_OFF" || d.status === "HOLIDAY" ? "dim" : undefined}>
                 <td><b style={{ fontWeight: 600 }}>{fmtDay(d.date)}</b></td>
                 <td>
-                  <StatusBadge status={d.status} extra={d.leaveCode} />
+                  <StatusBadge status={shown(d)} extra={d.leaveCode} />
                   {d.permissionUsed && <span className="badge plain" style={{ marginLeft: 6 }}>Permission</span>}
                   {d.graceUsed && <span className="badge plain" style={{ marginLeft: 6 }}>Grace</span>}
                 </td>

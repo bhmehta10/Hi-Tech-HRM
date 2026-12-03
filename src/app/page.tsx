@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { leaveBalances } from "@/lib/server/leave-service";
 import { dateOnly, todayIst } from "@/lib/domain/time";
-import { statusLabel, statusTone } from "@/components/StatusBadge";
+import { liveStatus, statusLabel, statusTone } from "@/components/StatusBadge";
 import { fmtHours, fmtLong, fmtStamp, fmtTime } from "@/components/format";
 import { CardHead, PageHead } from "@/components/ui";
 
@@ -25,7 +25,10 @@ export default async function Home() {
     const grouped = await prisma.attendanceDay.groupBy({
       by: ["status"], where: { date: dateOnly(today), ...scope }, _count: true,
     });
-    team = grouped.map((g) => ({ status: g.status, _count: g._count }));
+    // Today is still running, so show "At work" / "Not in yet" instead of missed punch / absent.
+    const merged = new Map<string, number>();
+    for (const g of grouped) merged.set(liveStatus(g.status, true), (merged.get(liveStatus(g.status, true)) ?? 0) + g._count);
+    team = [...merged].map(([status, n]) => ({ status, _count: n }));
     const approverScope = user.role === "ADMIN" ? {} : { employee: { managerId: user.id } };
     pending =
       (await prisma.leaveRequest.count({ where: { status: "PENDING", ...approverScope } })) +
@@ -45,7 +48,7 @@ export default async function Home() {
         <h2>Your day</h2>
         {mine ? (
           <>
-            <div className="big">{statusLabel(mine.status)}</div>
+            <div className="big">{statusLabel(liveStatus(mine.status, true))}</div>
             <div className="facts">
               <div className="fact"><b>{fmtTime(mine.firstIn)}</b><span>Punch in</span></div>
               <div className="fact"><b>{fmtTime(mine.lastOut)}</b><span>Punch out</span></div>

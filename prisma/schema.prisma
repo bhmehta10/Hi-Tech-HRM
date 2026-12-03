@@ -344,3 +344,26 @@ model Payslip {
 
   @@unique([employeeId, month])
 }
+
+/// Company details printed on salary slips. One row (id 1), edited on the Setup page.
+model CompanyProfile {
+  id             Int      @id @default(1)
+  name           String   @default("Hi-Tech Chemicals Converters Pvt. Ltd.")
+  address        String   @default("")
+  phone          String?
+  email          String?
+  website        String?
+  cin            String?
+  gstin          String?
+  pan            String?
+  tan            String?
+  /// EPFO establishment code
+  pfCode         String?
+  /// ESIC employer code
+  esiCode        String?
+  /// Maharashtra professional tax registration (PTRC) number
+  ptrc           String?
+  signatoryName  String?
+  signatoryTitle String?
+  updatedAt      DateTime @updatedAt
+}

@@ -272,31 +272,62 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
 }
 
 /* ---------- Salary slip ---------- */
-.payslip { max-width: 860px; }
-.payslip-head { display: flex; align-items: center; gap: 18px; padding-bottom: 16px; border-bottom: 2px solid #d71e25; margin-bottom: 18px; }
-.payslip-head h1 { font-size: 20px; margin: 0; }
-.payslip-head p { margin: 2px 0 0; color: var(--muted); }
-.payslip-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 24px; margin: 0 0 18px; }
-.payslip-info div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--line); padding: 4px 0; }
-.payslip-info dt { color: var(--muted); }
-.payslip-info dd { margin: 0; font-weight: 600; text-align: right; }
-.payslip-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
-.payslip-tables .payslip-table + .payslip-table th:first-child, .payslip-tables .payslip-table + .payslip-table td:first-child { border-left: none; }
-.payslip-table { width: 100%; border-collapse: collapse; }
-.payslip-table td:empty { height: 2.4em; }
+.payslip { max-width: 900px; padding: 32px; font-size: 13.5px; }
+.ps-head { display: flex; align-items: center; gap: 24px; padding-bottom: 14px; }
+.ps-logo { flex: none; }
+.ps-co { flex: 1; text-align: right; }
+.ps-co h1 { font-size: 21px; margin: 0 0 4px; letter-spacing: .01em; }
+.ps-co p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.ps-addr { white-space: pre-line; }
+.ps-title { background: #1f2128; color: #fff; text-align: center; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-size: 13px; padding: 8px 12px; border-top: 3px solid #d71e25; margin-bottom: 14px; }
+.ps-grid { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+.ps-grid th, .ps-grid td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.ps-grid thead th { background: var(--panel-2); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; }
+.ps-grid tfoot th { background: var(--panel-2); }
+.ps-grid .num { text-align: right; font-variant-numeric: tabular-nums; }
+.ps-grid td:empty::after { content: "\00a0"; }
+.ps-details th { width: 17%; color: var(--muted); font-weight: 500; background: transparent; }
+.ps-details td { width: 33%; font-weight: 600; }
+.ps-days th, .ps-days td { text-align: center; }
+.ps-pay { display: grid; grid-template-columns: 1.35fr 1fr; margin-bottom: 14px; }
+.ps-pay .ps-grid { margin: 0; }
+.ps-pay .ps-grid + .ps-grid th:first-child, .ps-pay .ps-grid + .ps-grid td:first-child { border-left: none; }
+.ps-net { display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 2px solid #1f2128; padding: 10px 14px; margin-bottom: 14px; }
+.ps-net span { display: block; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 12.5px; }
+.ps-net small { color: var(--muted); }
+.ps-net strong { font-size: 20px; white-space: nowrap; }
+.ps-employer { width: 60%; }
+.ps-foot { margin-top: 18px; font-size: 11.5px; color: var(--muted); }
+.ps-foot p { margin: 4px 0 0; }
+.ps-sign { text-align: right; margin-bottom: 18px; color: var(--text); font-size: 12.5px; }
+.ps-sign-line { margin-top: 34px; padding-top: 4px; border-top: 1px solid var(--line); display: inline-block; min-width: 220px; text-align: center; }
+.ps-regs { border-top: 1px solid var(--line); padding-top: 6px; }
 @media (max-width: 640px) {
-  .payslip-tables { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .payslip-tables .payslip-table + .payslip-table th:first-child, .payslip-tables .payslip-table + .payslip-table td:first-child { border-left: 1px solid var(--line); }
-  .payslip-tables tbody tr:has(td:empty:first-child) { display: none; }
-  .payslip-head { flex-wrap: wrap; gap: 10px; }
-  .payslip-head h1 { font-size: 17px; }
+  .payslip { padding: 16px; font-size: 13px; }
+  .ps-grid { table-layout: fixed; }
+  .ps-grid th, .ps-grid td { padding: 6px 7px; overflow-wrap: anywhere; white-space: normal; }
+  .ps-pay .ps-grid th:first-child, .ps-pay .ps-grid td:first-child, .ps-employer td:first-child { width: 42%; }
+  .ps-head { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .ps-co { text-align: left; }
+  .ps-co h1 { font-size: 17px; }
+  .ps-details tr { display: grid; grid-template-columns: 40% 60%; }
+  .ps-details th, .ps-details td { width: auto; }
+  .ps-details th:empty, .ps-details td:empty { display: none; }
+  .ps-days thead { display: none; }
+  .ps-days tr { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+  .ps-days td::before { display: block; font-size: 10.5px; color: var(--muted); text-transform: uppercase; }
+  .ps-days td:nth-child(1)::before { content: "Days in month"; }
+  .ps-days td:nth-child(2)::before { content: "Worked"; }
+  .ps-days td:nth-child(3)::before { content: "Paid leave"; }
+  .ps-days td:nth-child(4)::before { content: "Offs & hols"; }
+  .ps-days td:nth-child(5)::before { content: "Paid days"; }
+  .ps-days td:nth-child(6)::before { content: "LOP"; }
+  .ps-pay { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ps-pay .ps-grid + .ps-grid th:first-child, .ps-pay .ps-grid + .ps-grid td:first-child { border-left: 1px solid var(--line); }
+  .ps-pay tbody tr:has(td:empty:first-child) { display: none; }
+  .ps-employer { width: 100%; }
+  .ps-net strong { font-size: 17px; }
 }
-.payslip-table th, .payslip-table td { border: 1px solid var(--line); padding: 7px 10px; }
-.payslip-table thead th, .payslip-table tfoot th { background: var(--panel-2); }
-.payslip-net { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); }
-.payslip-net div { display: flex; justify-content: space-between; align-items: baseline; font-size: 18px; }
-.payslip-net p { margin: 4px 0 0; color: var(--muted); }
-.payslip-foot { font-size: 12px; margin: 12px 0 0; }
 
 @media print {
   @page { size: A4; margin: 14mm; }
@@ -306,7 +337,9 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
   .shell, .content { display: block !important; }
   main { padding: 0 !important; max-width: none !important; }
   .payslip { box-shadow: none !important; border: none !important; padding: 0 !important; max-width: none; background: #fff !important; color: #000 !important; }
-  .payslip *, .payslip .muted { color: #000 !important; }
-  .payslip-table th, .payslip-table td, .payslip-info div { border-color: #999 !important; }
-  .payslip-table thead th, .payslip-table tfoot th, .payslip-net { background: #f1f1f1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .payslip * { color: #000 !important; border-color: #888 !important; }
+  .ps-co p, .ps-foot, .ps-net small, .ps-details th { color: #444 !important; }
+  .ps-title { background: #1f2128 !important; color: #fff !important; border-top-color: #d71e25 !important; }
+  .ps-grid thead th, .ps-grid tfoot th { background: #eee !important; }
+  .payslip, .payslip * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

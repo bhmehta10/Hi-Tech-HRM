@@ -62,6 +62,28 @@ CREATE TABLE "Payslip" (
     CONSTRAINT "Payslip_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "CompanyProfile" (
+    "id" INTEGER NOT NULL DEFAULT 1,
+    "name" TEXT NOT NULL DEFAULT 'Hi-Tech Chemicals Converters Pvt. Ltd.',
+    "address" TEXT NOT NULL DEFAULT '',
+    "phone" TEXT,
+    "email" TEXT,
+    "website" TEXT,
+    "cin" TEXT,
+    "gstin" TEXT,
+    "pan" TEXT,
+    "tan" TEXT,
+    "pfCode" TEXT,
+    "esiCode" TEXT,
+    "ptrc" TEXT,
+    "signatoryName" TEXT,
+    "signatoryTitle" TEXT,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "CompanyProfile_pkey" PRIMARY KEY ("id")
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "SalaryStructure_employeeId_effectiveFrom_key" ON "SalaryStructure"("employeeId", "effectiveFrom");
 

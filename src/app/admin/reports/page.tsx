@@ -68,12 +68,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className="card row">
         <div>
           <h2>Payroll for {fmtMonth(month)}</h2>
-          <div className="muted">Lock the month first so the numbers stop changing, then download the file for Tally.</div>
+          <div className="muted">Lock the month first so the numbers stop changing, then work out pay and slips on the <a href={`/admin/payroll?month=${month}`}>Salary</a> page.</div>
         </div>
         <span className="spacer" />
         <form action={reprocess}><input type="hidden" name="month" value={month} /><button className="secondary" disabled={!!lock}><Icon name="refresh" />Re-process</button></form>
         <form action={toggleLock}><input type="hidden" name="month" value={month} /><button className="secondary"><Icon name="lock" />{lock ? "Unlock month" : "Lock month"}</button></form>
-        <a href={`/api/export/tally?month=${month}`} className="btn"><Icon name="download" />Download for Tally</a>
+        <a href={`/api/export/tally?month=${month}`} className="btn"><Icon name="download" />Attendance for Tally</a>
       </div>
 
       <div className="card flush table-wrap">

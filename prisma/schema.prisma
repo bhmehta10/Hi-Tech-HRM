@@ -79,6 +79,15 @@ model Employee {
   active          Boolean     @default(true)
   /// User ID / PIN enrolled on the biometric device
   deviceUserId    String?     @unique
+  /// Salary slip details, filled from the salary structure upload
+  designation     String?
+  /// "M" or "F"; decides the professional tax slab
+  gender          String?
+  pan             String?
+  uan             String?
+  esiNumber       String?
+  bankAccount     String?
+  bankIfsc        String?
   departmentId    Int?
   department      Department? @relation(fields: [departmentId], references: [id])
   shiftId         Int
@@ -87,17 +96,20 @@ model Employee {
   manager         Employee?   @relation("Reports", fields: [managerId], references: [id])
   reports         Employee[]  @relation("Reports")
 
-  attendance       AttendanceDay[]
-  leaveRequests    LeaveRequest[]     @relation("LeaveApplicant")
-  leaveApprovals   LeaveRequest[]     @relation("LeaveApprover")
-  leaveLedger      LeaveLedger[]
-  regularisations  Regularisation[]   @relation("RegApplicant")
-  regApprovals     Regularisation[]   @relation("RegApprover")
-  documents        EmployeeDocument[]
-  compOffClaims    CompOffClaim[]     @relation("CompOffApplicant")
-  compOffApprovals CompOffClaim[]     @relation("CompOffApprover")
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
+  attendance        AttendanceDay[]
+  leaveRequests     LeaveRequest[]     @relation("LeaveApplicant")
+  leaveApprovals    LeaveRequest[]     @relation("LeaveApprover")
+  leaveLedger       LeaveLedger[]
+  regularisations   Regularisation[]   @relation("RegApplicant")
+  regApprovals      Regularisation[]   @relation("RegApprover")
+  documents         EmployeeDocument[]
+  compOffClaims     CompOffClaim[]     @relation("CompOffApplicant")
+  compOffApprovals  CompOffClaim[]     @relation("CompOffApprover")
+  salaryStructures  SalaryStructure[]
+  salaryAdjustments SalaryAdjustment[]
+  payslips          Payslip[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 }
 
 model Holiday {
@@ -269,4 +281,66 @@ model AuditLog {
   entityId  String?
   detail    Json?
   createdAt DateTime @default(now())
+}
+
+/// Fixed monthly pay for an employee from a month onwards. The latest one on or before a month applies.
+model SalaryStructure {
+  id            Int      @id @default(autoincrement())
+  employeeId    Int
+  employee      Employee @relation(fields: [employeeId], references: [id])
+  /// First day of the month it applies from
+  effectiveFrom DateTime @db.Date
+  /// [{ name: "Basic", amount: 15000 }, ...] fixed monthly earnings
+  earnings      Json
+  /// NO, CAPPED (12% of Basic + DA up to the EPF ceiling) or FULL
+  pf            String   @default("NO")
+  esi           Boolean  @default(false)
+  pt            Boolean  @default(true)
+  /// Fixed monthly income tax to deduct
+  tds           Decimal  @default(0) @db.Decimal(10, 2)
+  annualCtc     Decimal? @db.Decimal(12, 2)
+  createdAt     DateTime @default(now())
+
+  @@unique([employeeId, effectiveFrom])
+}
+
+/// One-off earnings or deductions for a month (bonus, arrears, advance recovery ...).
+model SalaryAdjustment {
+  id         Int      @id @default(autoincrement())
+  employeeId Int
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  month      String // "YYYY-MM"
+  name       String
+  amount     Decimal  @db.Decimal(10, 2)
+  deduction  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([month])
+}
+
+/// A month's salary calculation. Employees see their slips once it is published.
+model PayrollRun {
+  id           Int       @id @default(autoincrement())
+  month        String    @unique // "YYYY-MM"
+  calculatedAt DateTime  @default(now())
+  calculatedBy Int
+  publishedAt  DateTime?
+  publishedBy  Int?
+  payslips     Payslip[]
+}
+
+model Payslip {
+  id         Int        @id @default(autoincrement())
+  runId      Int
+  run        PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employeeId Int
+  employee   Employee   @relation(fields: [employeeId], references: [id])
+  month      String // "YYYY-MM"
+  /// Everything printed on the slip, frozen when calculated
+  data       Json
+  gross      Decimal    @db.Decimal(12, 2)
+  deductions Decimal    @db.Decimal(12, 2)
+  net        Decimal    @db.Decimal(12, 2)
+
+  @@unique([employeeId, month])
 }

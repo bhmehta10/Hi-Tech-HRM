@@ -270,3 +270,43 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
   input, select { width: 100%; }
   input[type="checkbox"] { width: 16px; }
 }
+
+/* ---------- Salary slip ---------- */
+.payslip { max-width: 860px; }
+.payslip-head { display: flex; align-items: center; gap: 18px; padding-bottom: 16px; border-bottom: 2px solid #d71e25; margin-bottom: 18px; }
+.payslip-head h1 { font-size: 20px; margin: 0; }
+.payslip-head p { margin: 2px 0 0; color: var(--muted); }
+.payslip-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 24px; margin: 0 0 18px; }
+.payslip-info div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--line); padding: 4px 0; }
+.payslip-info dt { color: var(--muted); }
+.payslip-info dd { margin: 0; font-weight: 600; text-align: right; }
+.payslip-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.payslip-tables .payslip-table + .payslip-table th:first-child, .payslip-tables .payslip-table + .payslip-table td:first-child { border-left: none; }
+.payslip-table { width: 100%; border-collapse: collapse; }
+.payslip-table td:empty { height: 2.4em; }
+@media (max-width: 640px) {
+  .payslip-tables { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .payslip-tables .payslip-table + .payslip-table th:first-child, .payslip-tables .payslip-table + .payslip-table td:first-child { border-left: 1px solid var(--line); }
+  .payslip-tables tbody tr:has(td:empty:first-child) { display: none; }
+  .payslip-head { flex-wrap: wrap; gap: 10px; }
+  .payslip-head h1 { font-size: 17px; }
+}
+.payslip-table th, .payslip-table td { border: 1px solid var(--line); padding: 7px 10px; }
+.payslip-table thead th, .payslip-table tfoot th { background: var(--panel-2); }
+.payslip-net { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); }
+.payslip-net div { display: flex; justify-content: space-between; align-items: baseline; font-size: 18px; }
+.payslip-net p { margin: 4px 0 0; color: var(--muted); }
+.payslip-foot { font-size: 12px; margin: 12px 0 0; }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  :root { color-scheme: light; }
+  body { background: #fff !important; color: #000 !important; }
+  .side, .mobile-top, .no-print { display: none !important; }
+  .shell, .content { display: block !important; }
+  main { padding: 0 !important; max-width: none !important; }
+  .payslip { box-shadow: none !important; border: none !important; padding: 0 !important; max-width: none; background: #fff !important; color: #000 !important; }
+  .payslip *, .payslip .muted { color: #000 !important; }
+  .payslip-table th, .payslip-table td, .payslip-info div { border-color: #999 !important; }
+  .payslip-table thead th, .payslip-table tfoot th, .payslip-net { background: #f1f1f1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

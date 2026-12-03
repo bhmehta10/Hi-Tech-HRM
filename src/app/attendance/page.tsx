@@ -7,6 +7,7 @@ import { REGULARISE_PER_MONTH, REGULARISE_WITHIN_WORKING_DAYS, workingDaysBetwee
 import { isMonthLocked } from "@/lib/server/attendance-service";
 import { liveStatus, StatusBadge } from "@/components/StatusBadge";
 import { fmtDay, fmtHours, fmtMonth, fmtTime, isMonth, thisMonth } from "@/components/format";
+import { notifyRequest } from "@/lib/server/notify";
 import { Alert, CardHead, Empty, PageHead } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -52,7 +53,8 @@ export default async function AttendancePage({
       where: { employeeId: u.id, status: { in: ["PENDING", "APPROVED"] }, date: { gte: dateOnly(ms[0]), lte: dateOnly(ms[ms.length - 1]) } },
     });
     if (used >= REGULARISE_PER_MONTH) redirect("/attendance?msg=limit");
-    await prisma.regularisation.create({ data: { employeeId: u.id, date: dateOnly(date), inTime, outTime, reason } });
+    const reg = await prisma.regularisation.create({ data: { employeeId: u.id, date: dateOnly(date), inTime, outTime, reason } });
+    await notifyRequest("punch", reg.id);
     revalidatePath("/attendance");
     redirect("/attendance?msg=sent");
   }

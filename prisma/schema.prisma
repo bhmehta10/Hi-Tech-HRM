@@ -369,5 +369,26 @@ model CompanyProfile {
   ptrc           String?
   signatoryName  String?
   signatoryTitle String?
+  /// How email is sent: "M365" (Microsoft Graph, app registration) or "SMTP"
+  mailMethod     String   @default("M365")
+  /// Microsoft 365: Entra app registration with the Mail.Send application permission
+  msTenantId     String?
+  msClientId     String?
+  msClientSecret String?
+  /// SMTP alternative (any other mail provider)
+  smtpHost       String?
+  smtpPort       Int?
+  smtpUser       String?
+  smtpPass       String?
+  /// Address shown as the sender; defaults to smtpUser
+  mailFrom       String?
+  /// Send request / decision / morning summary emails
+  alertsOn       Boolean  @default(true)
+  /// Where the nightly database backup is emailed; empty = not emailed
+  backupEmail    String?
+  /// "YYYY-MM-DD" (IST) of the last morning summary / emailed backup, so each goes once a day
+  lastDigestOn   String?
+  lastBackupOn   String?
+  lastBackupNote String?
   updatedAt      DateTime @updatedAt
 }

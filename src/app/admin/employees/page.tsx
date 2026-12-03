@@ -182,20 +182,26 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     "use server";
     const u = await requireUser(["ADMIN"]);
     const id = Number(form.get("id"));
-    const shiftId = Number(form.get("shiftId"));
-    // Blank department or probation = keep as it is.
-    const data: { shiftId: number; departmentId?: number; probationMonths?: number } = { shiftId };
+    // Blank shift, department, probation or email = keep as it is.
+    const data: { shiftId?: number; departmentId?: number; probationMonths?: number; email?: string } = {};
+    if (form.get("shiftId")) data.shiftId = Number(form.get("shiftId"));
     if (form.get("departmentId")) data.departmentId = Number(form.get("departmentId"));
     if (form.get("probationMonths")) {
       const p = Number(form.get("probationMonths"));
       if (!Number.isInteger(p) || p < 0 || p > 12) redirect("/admin/employees?msg=invalid");
       data.probationMonths = p;
     }
-    if (!id || !shiftId) redirect("/admin/employees?msg=invalid");
+    const email = String(form.get("email") ?? "").trim().toLowerCase();
+    if (email) {
+      if (!z.string().email().safeParse(email).success) redirect("/admin/employees?msg=bad-email#terms");
+      if (await prisma.employee.findFirst({ where: { email, id: { not: id } } })) redirect("/admin/employees?msg=email-taken#terms");
+      data.email = email;
+    }
+    if (!id || Object.keys(data).length === 0) redirect("/admin/employees?msg=invalid");
     await prisma.employee.update({ where: { id }, data });
     await audit(u.id, "update", "Employee", id, data);
     revalidatePath("/admin/employees");
-    redirect("/admin/employees?msg=updated");
+    redirect("/admin/employees?msg=updated#terms");
   }
 
   return (
@@ -260,12 +266,15 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
       </div>
 
       <div className="card" id="terms">
-        <CardHead icon="clock" title="Change shift, department or probation" />
-        <p className="sub">Move the Accounts team to the &quot;Flexi Accounts&quot; shift here. Probation is 6 months; the Director can extend it by up to 3 months.</p>
+        <CardHead icon="clock" title="Change email, shift, department or probation" />
+        <p className="sub">Leave a box as it is to keep that detail. Approval alerts and reminders go to the email address here. Move the Accounts team to the &quot;Flexi Accounts&quot; shift here. Probation is 6 months; the Director can extend it by up to 3 months.</p>
         {msg === "updated" && <Alert>Employee updated. Attendance uses the new shift from the next processing.</Alert>}
+        {msg === "bad-email" && <Alert kind="error">That email address doesn&apos;t look right.</Alert>}
+        {msg === "email-taken" && <Alert kind="error">Someone else already has that email address.</Alert>}
         <form action={updateTerms} className="fields">
-          <label>Employee<select name="id">{employees.filter((e) => e.active).map((e) => <option key={e.id} value={e.id}>{e.code} · {e.name} ({e.shift.name})</option>)}</select></label>
-          <label>Shift<select name="shiftId">{shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label>Employee<select name="id">{employees.filter((e) => e.active).map((e) => <option key={e.id} value={e.id}>{e.code} · {e.name} ({e.shift.name}{e.email ? `, ${e.email}` : ""})</option>)}</select></label>
+          <label>Email<input name="email" type="email" placeholder="Keep as is" autoComplete="off" /></label>
+          <label>Shift<select name="shiftId"><option value="">Keep as is</option>{shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label>Department<select name="departmentId"><option value="">Keep as is</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
           <label>Probation (months)<input name="probationMonths" type="number" min={0} max={12} placeholder="Keep as is" /></label>
           <button type="submit" className="secondary">Save</button>

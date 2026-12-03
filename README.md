@@ -64,6 +64,18 @@ If your model has no Cloud Server / ADMS menu, export the attendance log to a US
 from eTimeTrackLite and use **Setup → Import punches from a file**. CSV format:
 `user id, YYYY-MM-DD HH:MM:SS` per line.
 
+## Email alerts and backup
+
+Manage > **Email and backup** holds the sending account. For a Microsoft 365 mailbox the HRM sends through
+Microsoft Graph with an Entra app registration (Mail.Send application permission), because Exchange Online is
+switching off password sign-in for SMTP; any other provider can use plain SMTP. Once set up it sends:
+
+- new leave, punch correction and comp-off requests to HR admins and the person's manager, and decisions back to the person;
+- a morning summary at 10:45 IST on working days (not in yet, came late, on leave, yesterday's missed punches, waiting approvals, device offline), and a reminder to each person with a missed punch;
+- a gzipped `pg_dump` of the database every night after 1 AM IST (restore with `gunzip -c file | psql`). "Download backup" gives the same file on demand.
+
+People get emails only if their employee record has an email address (Employees > "Change email, shift, department or probation").
+
 ## Tally export
 
 **Reports → Download for Tally (CSV)** gives one row per employee with paid days, LOP days,

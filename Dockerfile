@@ -11,6 +11,8 @@ RUN npm run build
 
 FROM node:22-alpine AS run
 WORKDIR /app
+# pg_dump for the nightly emailed backup and the "Download backup" button
+RUN apk add --no-cache postgresql-client
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 TZ=Asia/Kolkata
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static

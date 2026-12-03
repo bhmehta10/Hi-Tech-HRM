@@ -10,6 +10,7 @@ import {
 import { dateOnly, todayIst } from "@/lib/domain/time";
 import { StatusBadge } from "@/components/StatusBadge";
 import { fmtDate, fmtDay } from "@/components/format";
+import { notifyRequest } from "@/lib/server/notify";
 import { Alert, CardHead, Empty, PageHead } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,10 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
   };
   const usedByMonth = await limitedDaysByMonth(user.id, today, await chargeable(`${today.slice(0, 4)}-01-01`, `${Number(today.slice(0, 4)) + 1}-12-31`));
   const yearUsed = Object.entries(usedByMonth).filter(([m]) => m <= month && m >= leaveYearStartMonth(today)).reduce((a, [, v]) => a + v, 0);
+  // Confirmed staff no longer see probation leave; people on probation don't see PL or sick/casual leave yet.
+  const confirmedNow = isConfirmed({ joinDate: fmtDate(me.joinDate), probationMonths: me.probationMonths }, today);
+  const applicable = balances.filter((b) =>
+    confirmedNow ? b.code !== CODES.probation : b.code !== CODES.pl && b.code !== CODES.slcl);
   const allowance = monthlyAllowance(month, fmtDate(me.joinDate), yearUsed);
 
   async function apply(form: FormData) {
@@ -105,12 +110,13 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
     }
     if (type.code !== CODES.slcl && type.code !== CODES.maternity && from >= now && !meetsNotice(days, now, from, holSet)) flags.push("short-notice");
 
-    await prisma.leaveRequest.create({
+    const created = await prisma.leaveRequest.create({
       data: {
         employeeId: u.id, leaveTypeId: type.id, fromDate: dateOnly(from), toDate: dateOnly(to), days,
         halfDay: half || null, flags: [...new Set(flags)], reason,
       },
     });
+    await notifyRequest("leave", created.id);
     revalidatePath("/leave");
     redirect("/leave?msg=sent");
   }
@@ -135,12 +141,13 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
     const days = compOffDays(day.workedMinutes, day.employee.shift.halfDayMinutes, day.employee.shift.fullDayMinutes - day.employee.shift.permissionMinutes);
     if (days === 0) redirect("/leave?msg=co-short");
     if (await prisma.compOffClaim.findUnique({ where: { employeeId_date: { employeeId: u.id, date: dateOnly(date) } } })) redirect("/leave?msg=co-dup");
-    await prisma.compOffClaim.create({ data: { employeeId: u.id, date: dateOnly(date), days, reason } });
+    const claim = await prisma.compOffClaim.create({ data: { employeeId: u.id, date: dateOnly(date), days, reason } });
+    await notifyRequest("compoff", claim.id);
     revalidatePath("/leave");
     redirect("/leave?msg=co-sent");
   }
 
-  const tracked = balances.filter((b) => b.tracked);
+  const tracked = balances.filter((b) => b.tracked && (applicable.includes(b) || b.balance !== 0));
   const ok = msg === "sent" || msg === "co-sent";
 
   return (
@@ -164,7 +171,7 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
         {msg && MESSAGES[msg] && <Alert kind={ok ? undefined : "error"}>{MESSAGES[msg]}</Alert>}
         <form action={apply} className="fields">
           <label>Leave type
-            <select name="type">{balances.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+            <select name="type">{applicable.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
           </label>
           <label>From<input type="date" name="from" required /></label>
           <label>To<input type="date" name="to" /></label>

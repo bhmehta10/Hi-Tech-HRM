@@ -20,7 +20,7 @@ export async function monthSummaries(month: string) {
     list.push(r);
     byEmp.set(r.employeeId, list);
   }
-  const rows: { code: string; name: string; summary: MonthSummary }[] = [];
+  const rows: { id: number; code: string; name: string; summary: MonthSummary }[] = [];
   for (const e of employees) {
     const days = byEmp.get(e.id) ?? [];
     // Days not yet processed (future or before joining) count as absent for payroll purposes.
@@ -32,7 +32,7 @@ export async function monthSummaries(month: string) {
     ];
     const summary = summariseMonth(padded, unpaid);
     summary.plEncashed = encashed.get(e.id) ?? 0;
-    rows.push({ code: e.code, name: e.name, summary });
+    rows.push({ id: e.id, code: e.code, name: e.name, summary });
   }
   return rows;
 }

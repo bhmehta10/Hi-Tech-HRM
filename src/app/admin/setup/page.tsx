@@ -12,6 +12,7 @@ import { dateOnly, istDateString } from "@/lib/domain/time";
 import { fmtDay, fmtStamp } from "@/components/format";
 import { Alert, CardHead } from "@/components/ui";
 import { PageHead } from "@/components/ui";
+import { COMPANY_FIELDS, companyProfile } from "@/lib/server/company";
 import { Icon } from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
     prisma.rawPunch.findMany({ where: { source: "device" }, orderBy: { receivedAt: "desc" }, take: 10 }),
     prisma.employee.findMany({ where: { deviceUserId: { not: null } }, select: { deviceUserId: true, name: true, active: true } }),
   ]);
+  const company = await companyProfile();
   const byDeviceId = new Map(everyone.map((e) => [e.deviceUserId as string, e]));
 
   async function addDevice(form: FormData) {
@@ -124,6 +126,20 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
     redirect(`/admin/setup?msg=ob-${done}-${unknown}-${rejected.length}`);
   }
 
+  async function saveCompany(form: FormData) {
+    "use server";
+    const u = await requireUser(["ADMIN"]);
+    const data: Record<string, string | null> = {};
+    for (const f of COMPANY_FIELDS) {
+      const v = String(form.get(f.key) ?? "").trim();
+      data[f.key] = f.key === "address" ? v : v || null;
+    }
+    if (!data.name) return;
+    await prisma.companyProfile.upsert({ where: { id: 1 }, create: { id: 1, ...data, name: data.name }, update: { ...data, name: data.name } });
+    await audit(u.id, "update", "CompanyProfile", 1);
+    redirect("/admin/setup?msg=company");
+  }
+
   async function adjustLeave(form: FormData) {
     "use server";
     const u = await requireUser(["ADMIN"]);
@@ -157,7 +173,27 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHead title="Setup" sub="Devices, shifts, holidays, departments and opening leave balances." />
+      <PageHead title="Setup" sub="Company details, devices, shifts, holidays, departments and opening leave balances." />
+
+      <div className="card">
+        <CardHead icon="building" title="Company details" />
+        <p className="sub">Printed at the top and bottom of every salary slip. Leave a box empty to leave it off the slip.</p>
+        {msg === "company" && <Alert>Company details saved.</Alert>}
+        <form action={saveCompany}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "14px 16px" }}>
+            {COMPANY_FIELDS.map((f) => {
+              const value = (company as Record<string, unknown>)[f.key];
+              const v = typeof value === "string" ? value : "";
+              return "multiline" in f ? (
+                <label key={f.key} style={{ gridColumn: "1 / -1" }}>{f.label}<textarea name={f.key} defaultValue={v} rows={3} /></label>
+              ) : (
+                <label key={f.key}>{f.label}<input name={f.key} defaultValue={v} required={"required" in f} placeholder={"placeholder" in f ? f.placeholder : undefined} /></label>
+              );
+            })}
+          </div>
+          <div className="row" style={{ marginTop: 14 }}><span className="spacer" /><button className="secondary">Save company details</button></div>
+        </form>
+      </div>
 
       <div className="cols">
         <div className="card">

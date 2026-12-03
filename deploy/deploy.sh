@@ -21,6 +21,9 @@ done
 # Default shift, leave types and the first admin login. Idempotent: existing rows are left alone.
 docker compose exec -T app npx tsx prisma/seed.ts
 
+# Caddy reads its settings file only when it starts; reload so a changed Caddyfile takes effect.
+docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --force >/dev/null 2>&1 || true
+
 docker image prune -f >/dev/null
 git rev-parse HEAD > .deployed-commit
 echo "==> Deployed $(git rev-parse --short HEAD)"

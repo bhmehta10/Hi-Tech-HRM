@@ -32,9 +32,11 @@ const NewEmployee = z.object({
   password: z.string().min(8),
 });
 
-export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ msg?: string; who?: string }> }) {
+export default async function EmployeesPage({ searchParams }: {
+  searchParams: Promise<{ msg?: string; who?: string; what?: string; doj?: string; locked?: string; login?: string }>;
+}) {
   await requireUser(["ADMIN"]);
-  const { msg, who } = await searchParams;
+  const { msg, who, what, doj, locked, login } = await searchParams;
   await ensureLoginNames();
   const [employees, shifts, departments] = await Promise.all([
     prisma.employee.findMany({ include: { shift: true, department: true, manager: true }, orderBy: { code: "asc" } }),
@@ -204,6 +206,19 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
         <a href="#add" className="btn"><Icon name="plus" />Add employee</a>
       </PageHead>
 
+      {msg === "edited" && (
+        <Alert>
+          Saved {who}: {what} updated.
+          {doj === "later" && " Attendance before the new joining date was cleared, and leave from now on follows the new date. Leave already given was kept; if it was too much, reduce it under Setup → Leave balance adjustment."}
+          {doj === "earlier" && " Leave now due was added, and recent attendance was filled in from the machine. Leave for months already passed is not back-dated; add it under Setup → Leave balance adjustment if needed."}
+          {locked === "1" && " Locked months were left as they are."}
+          {login && ` Their login name is still "${login}"; change it under Login name and password below if needed.`}
+        </Alert>
+      )}
+      {msg === "edited-none" && <Alert kind="info">Nothing was changed for {who}.</Alert>}
+
+      <p className="sub">To correct someone&apos;s name, joining date or other details, press <strong>Edit</strong> on their row.</p>
+
       <div className="card flush table-wrap">
         <table>
           <thead><tr><th>Employee</th><th>Role</th><th>Department</th><th>Shift</th><th>Reports to</th><th>Device ID</th><th>Joined</th><th></th></tr></thead>
@@ -212,11 +227,11 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
               .sort((a, b) => Number(b.active) - Number(a.active) || a.code.localeCompare(b.code, undefined, { numeric: true }))
               .map((e) => (
               <tr key={e.id} className={e.active ? undefined : "off"}>
-                <td><Person name={e.name} sub={`${e.code}${e.loginName ? ` · login: ${e.loginName}` : ""}`} /></td>
+                <td><a href={`/admin/employees/${e.id}`} className="plain-link"><Person name={e.name} sub={`${e.code}${e.loginName ? ` · login: ${e.loginName}` : ""}`} /></a></td>
                 <td><span className={`badge plain r-${e.role}`}>{ROLE_LABEL[e.role]}</span>{e.active && e.mustChangePassword && <> <span className="badge s-MISSED_PUNCH" title="Has not chosen their own password yet">Not signed in yet</span></>}</td>
                 <td>{e.department?.name ?? "–"}</td><td>{e.shift.name}</td>
                 <td>{e.manager?.name ?? "–"}</td><td>{e.deviceUserId ?? <span className="badge s-ABSENT">Not linked</span>}</td><td>{fmtDayYear(e.joinDate)}</td>
-                <td className="num"><form action={toggleActive}><input type="hidden" name="id" value={e.id} /><button className={`small ${e.active ? "danger" : "secondary"}`}>{e.active ? "Deactivate" : "Activate"}</button></form></td>
+                <td className="num row-actions"><a href={`/admin/employees/${e.id}`} className="btn secondary small"><Icon name="pencil" />Edit</a><form action={toggleActive}><input type="hidden" name="id" value={e.id} /><button className={`small ${e.active ? "danger" : "secondary"}`}>{e.active ? "Deactivate" : "Activate"}</button></form></td>
               </tr>
             ))}
           </tbody>

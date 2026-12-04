@@ -1,6 +1,8 @@
 # Caddy: the front door of the server.
 #
-#  - Web portal: HTTPS on {$DOMAIN}, certificate from Let's Encrypt, renewed automatically.
+#  - Web portal: HTTPS on {$PORTAL_DOMAIN} (the company name, e.g. hrm.hitechchemicals.in) and on
+#    {$DOMAIN} (the first-setup name, e.g. the sslip.io one, kept so old bookmarks still work).
+#    Certificates from Let's Encrypt, renewed automatically.
 #  - Biometric devices: plain HTTP on port 80 (and 8081 for older settings), /iclock/* only.
 #    eSSL / ZKTeco firmware cannot do HTTPS and does not follow redirects, so this path
 #    must never be redirected.
@@ -15,6 +17,12 @@
 	reverse_proxy app:3000
 }
 
+{$PORTAL_DOMAIN} {
+	encode gzip
+	import app
+}
+
+# The first-setup name: still opens the portal, nobody is locked out.
 {$DOMAIN} {
 	encode gzip
 	import app
@@ -26,7 +34,7 @@ http:// {
 		import app
 	}
 	handle {
-		redir https://{$DOMAIN}{uri} 308
+		redir https://{$PORTAL_DOMAIN}{uri} 308
 	}
 }
 

@@ -191,7 +191,7 @@ button.danger { background: var(--panel); color: var(--bad); border-color: color
 button.danger:hover { background: var(--bad-soft); }
 button.good { background: var(--good); color: #fff; box-shadow: none; }
 button.good:hover { filter: brightness(.93); background: var(--good); }
-button.small { padding: 6px 12px; min-height: 32px; font-size: 13px; border-radius: 8px; }
+button.small, .btn.small { padding: 6px 12px; min-height: 32px; font-size: 13px; border-radius: 8px; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button svg, .btn svg { width: 16px; height: 16px; }
 
@@ -384,3 +384,14 @@ a.tile-link:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColo
 a.tile-link.selected { box-shadow: inset 0 0 0 2px var(--text); }
 .today-list { margin-top: 12px; max-height: 420px; overflow-y: auto; }
 .today-list a.badge:hover { text-decoration: none; filter: brightness(.95); }
+/* Employees: Edit button beside each person, and the Edit screen */
+td.row-actions { white-space: nowrap; }
+td.row-actions > * { display: inline-flex; vertical-align: middle; }
+td.row-actions > * + * { margin-left: 6px; }
+a.plain-link { color: inherit; font-weight: inherit; }
+a.plain-link:hover { text-decoration: none; }
+a.plain-link:hover b { text-decoration: underline; }
+.form-note { display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border-radius: 10px; font-size: 13.5px; background: var(--info-soft); color: var(--info); }
+.form-note svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 640px) { .form-actions > * { flex: 1 1 auto; justify-content: center; } }

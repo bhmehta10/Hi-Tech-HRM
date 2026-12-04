@@ -1,7 +1,7 @@
 # Production setup: PostgreSQL + the app + Caddy (HTTPS for the portal, plain HTTP for devices).
 # Settings come from .env (created by deploy/provision.sh, see deploy/README.md).
 #
-#   Portal:   https://<DOMAIN>/
+#   Portal:   https://<PORTAL_DOMAIN>/  (and https://<DOMAIN>/)
 #   Devices:  http://<DOMAIN or server IP>:80/iclock/cdata   (port 8081 also accepted)
 x-logging: &logging
   driver: json-file
@@ -48,6 +48,9 @@ services:
     depends_on: [app]
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      # The address people use. Defaults to the company name; DOMAIN above keeps working too.
+      # Set PORTAL_DOMAIN in .env to change it (it must differ from DOMAIN).
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN:-hrm.hitechchemicals.in}
     ports:
       - "80:80"        # devices (/iclock) + redirect to HTTPS
       - "443:443"      # web portal

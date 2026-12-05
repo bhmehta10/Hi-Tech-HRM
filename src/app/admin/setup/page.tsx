@@ -173,7 +173,9 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHead title="Setup" sub="Company details, devices, shifts, holidays, departments and opening leave balances." />
+      <PageHead title="Setup" sub="Company details, devices, shifts, holidays, departments and opening leave balances.">
+        <a href="/admin/phone-punch" className="btn secondary"><Icon name="pin" />Phone punch (warehouse)</a>
+      </PageHead>
 
       <div className="card">
         <CardHead icon="building" title="Company details" />

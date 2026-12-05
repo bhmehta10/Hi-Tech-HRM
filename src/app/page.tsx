@@ -6,16 +6,22 @@ import { dateOnly, todayIst } from "@/lib/domain/time";
 import { liveStatus, statusLabel, statusTone } from "@/components/StatusBadge";
 import { fmtHours, fmtLong, fmtStamp, fmtTime } from "@/components/format";
 import { CardHead, PageHead } from "@/components/ui";
+import { PhonePunch } from "@/components/PhonePunch";
+import { todaysPhonePunches } from "@/lib/server/location-punch";
+import { istDateTime } from "@/lib/domain/time";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const user = await requireUser();
   const today = todayIst();
-  const [mine, balances] = await Promise.all([
+  const [mine, balances, me] = await Promise.all([
     prisma.attendanceDay.findUnique({ where: { employeeId_date: { employeeId: user.id, date: dateOnly(today) } } }),
     leaveBalances(user.id),
+    prisma.employee.findUnique({ where: { id: user.id }, select: { locationPunch: true } }),
   ]);
+  // Warehouse staff punch from their phone at the work site.
+  const phonePunches = me?.locationPunch ? await todaysPhonePunches(user.id, istDateTime(today, "00:00")) : null;
 
   let team: { status: string; _count: number }[] = [];
   let pending = 0;
@@ -60,11 +66,18 @@ export default async function Home() {
           <>
             <div className="big">No punch recorded yet</div>
             <p style={{ margin: 0, opacity: 0.85, position: "relative", zIndex: 1 }}>
-              Punches from the device show up here within 15 minutes.
+              {phonePunches ? "Press Punch in below when you reach the work site." : "Punches from the device show up here within 15 minutes."}
             </p>
           </>
         )}
       </div>
+
+      {phonePunches && (
+        <div className="card">
+          <CardHead icon="pin" title="Punch from your phone" />
+          <PhonePunch punchedToday={phonePunches.length} lastPunch={phonePunches.at(-1)?.punchTime.toISOString() ?? null} />
+        </div>
+      )}
 
       <div className="cols">
         <div className="card">

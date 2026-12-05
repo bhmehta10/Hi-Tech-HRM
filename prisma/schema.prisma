@@ -83,6 +83,8 @@ model Employee {
   active          Boolean     @default(true)
   /// User ID / PIN enrolled on the biometric device
   deviceUserId    String?     @unique
+  /// May punch in and out from their phone when standing at a work site (warehouse staff)
+  locationPunch   Boolean     @default(false)
   /// Salary slip details, filled from the salary structure upload
   designation     String?
   /// "M" or "F"; decides the professional tax slab
@@ -142,11 +144,33 @@ model RawPunch {
   punchTime    DateTime
   verifyMode   Int?
   inOutState   Int?
-  source       String   @default("device") // device | csv | manual
+  source       String   @default("device") // device | csv | manual | location
   receivedAt   DateTime @default(now())
+  /// Phone (location) punches: who punched, where, and which work site it matched
+  employeeId   Int?
+  latitude     Float?
+  longitude    Float?
+  /// How sure the phone was of its position, in metres
+  accuracyM    Int?
+  /// Metres from the work site's centre
+  distanceM    Int?
+  siteName     String?
 
   @@unique([deviceSerial, deviceUserId, punchTime])
   @@index([deviceUserId, punchTime])
+  @@index([employeeId, punchTime])
+}
+
+/// A place (e.g. the warehouse) where allowed employees may punch from their phone.
+model WorkSite {
+  id           Int      @id @default(autoincrement())
+  name         String   @unique
+  latitude     Float
+  longitude    Float
+  /// A punch counts only within this many metres of the point
+  radiusM      Int      @default(150)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
 }
 
 model AttendanceDay {

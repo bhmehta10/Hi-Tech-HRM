@@ -117,6 +117,7 @@ export default async function AttendancePage({
                 <td><b style={{ fontWeight: 600 }}>{fmtDay(d.date)}</b></td>
                 <td>
                   <StatusBadge status={shown(d)} extra={d.leaveCode} />
+                  {d.visitMinutes > 0 && <span className="badge plain" style={{ marginLeft: 6 }} title="Approved customer visit counted as worked">Customer visit</span>}
                   {d.permissionUsed && <span className="badge plain" style={{ marginLeft: 6 }}>Permission</span>}
                   {d.graceUsed && <span className="badge plain" style={{ marginLeft: 6 }}>Grace</span>}
                   {phoneDays.has(istDateString(d.date)) && <span className="badge plain" style={{ marginLeft: 6 }} title="Punched from phone at a work site">Phone</span>}

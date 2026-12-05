@@ -3,6 +3,7 @@ import { requireUser, type SessionUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { reprocessFrom } from "@/lib/server/attendance-service";
 import { creditCompOff } from "@/lib/server/leave-service";
+import { visitTimeLabel } from "@/lib/domain/customer-visit";
 import { BALANCE_TRACKED } from "@/lib/domain/leave-policy";
 import { audit } from "@/lib/server/audit";
 import { fmtDate, fmtDay } from "@/components/format";
@@ -23,11 +24,13 @@ function scopeFor(user: SessionUser) {
 export default async function ApprovalsPage() {
   const user = await requireUser(["ADMIN", "MANAGER"]);
   const scope = scopeFor(user);
-  const [leaves, regs, claims] = await Promise.all([
+  const [leaves, regs, claims, visits] = await Promise.all([
     prisma.leaveRequest.findMany({ where: { status: "PENDING", ...scope }, include: { employee: true, leaveType: true }, orderBy: { createdAt: "asc" } }),
     prisma.regularisation.findMany({ where: { status: "PENDING", ...scope }, include: { employee: true }, orderBy: { createdAt: "asc" } }),
     prisma.compOffClaim.findMany({ where: { status: "PENDING", ...scope }, include: { employee: true }, orderBy: { createdAt: "asc" } }),
+    prisma.customerVisit.findMany({ where: { status: "PENDING", ...scope }, include: { employee: true }, orderBy: { createdAt: "asc" } }),
   ]);
+  const waiting = leaves.length + regs.length + claims.length + visits.length;
 
   async function decideLeave(form: FormData) {
     "use server";
@@ -77,6 +80,19 @@ export default async function ApprovalsPage() {
     revalidatePath("/approvals");
   }
 
+  async function decideVisit(form: FormData) {
+    "use server";
+    const u = await requireUser(["ADMIN", "MANAGER"]);
+    const id = Number(form.get("id"));
+    const approve = form.get("decision") === "approve";
+    const visit = await prisma.customerVisit.findFirst({ where: { id, status: "PENDING", ...scopeFor(u) } });
+    if (!visit) return;
+    await prisma.customerVisit.update({ where: { id }, data: { status: approve ? "APPROVED" : "REJECTED", approverId: u.id, decidedAt: new Date() } });
+    await audit(u.id, approve ? "approve" : "reject", "CustomerVisit", id);
+    if (approve) await reprocessFrom(fmtDate(visit.date));
+    revalidatePath("/approvals");
+  }
+
   // One form per button so the decision never depends on which submitter the browser reports.
   const Buttons = ({ id, action }: { id: number; action: (f: FormData) => Promise<void> }) => (
     <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
@@ -95,7 +111,7 @@ export default async function ApprovalsPage() {
 
   return (
     <>
-      <PageHead title="Approvals" sub={leaves.length + regs.length + claims.length === 0 ? "You are all caught up." : `${leaves.length + regs.length + claims.length} request(s) waiting for you.`} />
+      <PageHead title="Approvals" sub={waiting === 0 ? "You are all caught up." : `${waiting} request(s) waiting for you.`} />
 
       <div className="card flush table-wrap">
         <CardHead icon="calendar" title="Leave requests"><span className="badge plain">{leaves.length}</span></CardHead>
@@ -131,6 +147,23 @@ export default async function ApprovalsPage() {
           </tbody>
         </table>
         {regs.length === 0 && <Empty icon="check">No punch corrections waiting.</Empty>}
+      </div>
+
+      <div className="card flush table-wrap">
+        <CardHead icon="briefcase" title="Customer visits"><span className="badge plain">{visits.length}</span></CardHead>
+        <table>
+          <thead><tr><th>Employee</th><th>Date</th><th>Time</th><th>Customer</th><th>Purpose</th><th></th></tr></thead>
+          <tbody>
+            {visits.map((v) => (
+              <tr key={v.id}>
+                <td><Person name={v.employee.name} sub={v.employee.code} /></td><td>{fmtDay(v.date)}</td><td>{visitTimeLabel(v)}</td>
+                <td>{v.customer}{v.place && <div className="muted">{v.place}</div>}</td>
+                <td className="wrap">{v.purpose}</td><td><Buttons id={v.id} action={decideVisit} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {visits.length === 0 && <Empty icon="check">No customer visits waiting.</Empty>}
       </div>
 
       <div className="card flush table-wrap">

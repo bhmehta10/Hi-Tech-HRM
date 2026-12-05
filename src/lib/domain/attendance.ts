@@ -39,7 +39,12 @@ export interface DayContext {
   /** Flexi: permissions and grace already used earlier in the same month. */
   permissionsUsed?: number;
   graceUsed?: number;
+  /** Approved customer visits (on duty out of office). This time counts as worked. */
+  visits?: Visit[];
 }
+
+/** A customer visit: the whole working day, or a stretch of it ("HH:MM" to "HH:MM"). */
+export type Visit = { fullDay: true } | { fullDay?: false; from: string; to: string };
 
 export interface DayResult {
   status: DayStatus;
@@ -51,6 +56,8 @@ export interface DayResult {
   leaveCode: string | null;
   permissionUsed: boolean;
   graceUsed: boolean;
+  /** Minutes spent on approved customer visits that day (0 if none). */
+  visitMinutes: number;
 }
 
 /** Shift start/end as instants; night shifts end on the next calendar day. */
@@ -67,6 +74,18 @@ export function punchWindow(date: string, shift: ShiftRules): { from: Date; to: 
     from: new Date(start.getTime() - 4 * 3600_000),
     to: new Date(start.getTime() + 20 * 3600_000),
   };
+}
+
+/**
+ * A visit as instants. A full-day visit covers the whole shift (flexi: a full day's hours from the
+ * earliest start), so it needs no punch and uses no late permission.
+ */
+export function visitBounds(date: string, shift: ShiftRules, v: Visit): { start: Date; end: Date } {
+  if (v.fullDay) {
+    const { start, end } = shiftBounds(date, shift);
+    return { start, end: shift.latestStart ? new Date(start.getTime() + shift.fullDayMinutes * 60_000) : end };
+  }
+  return shiftBounds(date, { ...shift, startTime: v.from, endTime: v.to });
 }
 
 export function evaluateDay(ctx: DayContext): DayResult {
@@ -93,8 +112,25 @@ export function evaluateDay(ctx: DayContext): DayResult {
     }
   }
 
+  // Customer visits stretch the day: the day starts at the earliest of the first punch and any
+  // visit start, and ends at the latest of the last punch and any visit end. So a salesperson who
+  // goes straight to a customer in the morning, or leaves for one and does not come back to punch
+  // out, still gets a full day.
+  let visitMinutes = 0;
+  if (ctx.visits?.length) {
+    const points = [firstIn, lastOut].filter((p): p is Date => !!p);
+    for (const v of ctx.visits) {
+      const b = visitBounds(date, shift, v);
+      visitMinutes += Math.max(0, minutesBetween(b.start, b.end));
+      points.push(b.start, b.end);
+    }
+    points.sort((a, b) => a.getTime() - b.getTime());
+    firstIn = points[0];
+    lastOut = points[points.length - 1];
+  }
+
   const workedMinutes = firstIn && lastOut ? Math.max(0, minutesBetween(firstIn, lastOut)) : 0;
-  const base = { firstIn, lastOut, workedMinutes, leaveCode: null as string | null, permissionUsed: false, graceUsed: false };
+  const base = { firstIn, lastOut, workedMinutes, leaveCode: null as string | null, permissionUsed: false, graceUsed: false, visitMinutes };
 
   // Non-working days: record any work done but never mark absent.
   if (ctx.isHoliday) return { ...base, status: "HOLIDAY", lateMinutes: 0, otMinutes: 0 };
@@ -108,7 +144,7 @@ export function evaluateDay(ctx: DayContext): DayResult {
   if (!firstIn) return { ...base, status: "ABSENT", lateMinutes: 0, otMinutes: 0, leaveCode: half };
   if (!lastOut) return { ...base, status: "MISSED_PUNCH", lateMinutes: 0, otMinutes: 0, leaveCode: half };
 
-  if (shift.latestStart) return evaluateFlexi(ctx, firstIn, lastOut);
+  if (shift.latestStart) return evaluateFlexi(ctx, firstIn, lastOut, visitMinutes);
 
   const lateBy = minutesBetween(start, firstIn);
   const lateMinutes = lateBy > shift.graceMinutes ? lateBy : 0;
@@ -134,7 +170,7 @@ export function evaluateDay(ctx: DayContext): DayResult {
  * - No overtime is counted.
  * - An approved half-day leave needs only halfDayMinutes worked that day.
  */
-function evaluateFlexi(ctx: DayContext, firstIn: Date, lastOut: Date): DayResult {
+function evaluateFlexi(ctx: DayContext, firstIn: Date, lastOut: Date, visitMinutes: number): DayResult {
   const { shift, date } = ctx;
   const earliest = istDateTime(date, shift.startTime);
   const latest = istDateTime(date, shift.latestStart!);
@@ -146,7 +182,7 @@ function evaluateFlexi(ctx: DayContext, firstIn: Date, lastOut: Date): DayResult
   const graceLeft = (shift.graceUsesPerMonth ?? 3) - (ctx.graceUsed ?? 0) > 0;
   const base = {
     firstIn, lastOut, workedMinutes: worked, lateMinutes: lateBy, otMinutes: 0,
-    leaveCode: null as string | null, permissionUsed: false, graceUsed: false,
+    leaveCode: null as string | null, permissionUsed: false, graceUsed: false, visitMinutes,
   };
   const partial = (): DayResult => ({ ...base, status: worked >= shift.halfDayMinutes ? "HALF_DAY" : "ABSENT" });
 

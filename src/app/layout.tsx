@@ -40,6 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     { href: "/", label: "Home", icon: "home" },
     { href: "/attendance", label: "Attendance", icon: "clock" },
     { href: "/leave", label: "Leave", icon: "calendar" },
+    { href: "/visits", label: "Customer visits", icon: "briefcase" },
     { href: "/salary", label: "Salary slips", icon: "rupee" },
     { href: "/password", label: "My password", icon: "lock" },
     ...(canApprove ? [{ href: "/approvals", label: "Approvals", icon: "check" }] : []),

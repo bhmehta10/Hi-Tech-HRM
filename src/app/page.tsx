@@ -7,6 +7,9 @@ import { liveStatus, statusLabel, statusTone } from "@/components/StatusBadge";
 import { fmtHours, fmtLong, fmtStamp, fmtTime } from "@/components/format";
 import { CardHead, PageHead, Person } from "@/components/ui";
 import { minutesLate } from "@/lib/domain/late";
+import { PhonePunch } from "@/components/PhonePunch";
+import { todaysPhonePunches } from "@/lib/server/location-punch";
+import { istDateTime } from "@/lib/domain/time";
 
 const ORDER: Record<string, number> = { NOT_IN_YET: 0, AT_WORK: 1, PRESENT: 2, HALF_DAY: 3, LEAVE: 4, WEEKLY_OFF: 5, HOLIDAY: 6 };
 
@@ -16,19 +19,22 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   const user = await requireUser();
   const { who } = await searchParams;
   const today = todayIst();
-  const [mine, balances] = await Promise.all([
+  const [mine, balances, me] = await Promise.all([
     prisma.attendanceDay.findUnique({ where: { employeeId_date: { employeeId: user.id, date: dateOnly(today) } } }),
     leaveBalances(user.id),
+    prisma.employee.findUnique({ where: { id: user.id }, select: { locationPunch: true } }),
   ]);
+  // Warehouse staff punch from their phone at the work site.
+  const phonePunches = me?.locationPunch ? await todaysPhonePunches(user.id, istDateTime(today, "00:00")) : null;
 
   let team: { status: string; _count: number }[] = [];
   let people: { id: number; name: string; status: string; firstIn: Date | null; late: number }[] = [];
   let pending = 0;
   let devices: { serial: string; name: string | null; lastSeenAt: Date | null }[] = [];
   if (user.role !== "EMPLOYEE") {
-    // People not linked to the fingerprint machine (such as the Director) don't punch, so they are left out.
+    // People who never punch (not on the fingerprint machine or phone punch, such as the Director) are left out.
     const rows = await prisma.attendanceDay.findMany({
-      where: { date: dateOnly(today), employee: { active: true, deviceUserId: { not: null }, ...(user.role === "ADMIN" ? {} : { managerId: user.id }) } },
+      where: { date: dateOnly(today), employee: { active: true, OR: [{ deviceUserId: { not: null } }, { locationPunch: true }], ...(user.role === "ADMIN" ? {} : { managerId: user.id }) } },
       include: { employee: { include: { shift: true } } },
     });
     // Today is still running, so show "At work" / "Not in yet" instead of missed punch / absent.
@@ -73,11 +79,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
           <>
             <div className="big">No punch recorded yet</div>
             <p style={{ margin: 0, opacity: 0.85, position: "relative", zIndex: 1 }}>
-              Punches from the device show up here within 15 minutes.
+              {phonePunches ? "Press Punch in below when you reach the work site." : "Punches from the device show up here within 15 minutes."}
             </p>
           </>
         )}
       </div>
+
+      {phonePunches && (
+        <div className="card">
+          <CardHead icon="pin" title="Punch from your phone" />
+          <PhonePunch punchedToday={phonePunches.length} lastPunch={phonePunches.at(-1)?.punchTime.toISOString() ?? null} />
+        </div>
+      )}
 
       <div className="cols">
         <div className="card">

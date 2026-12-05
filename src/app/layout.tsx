@@ -42,6 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     { href: "/leave", label: "Leave", icon: "calendar", primary: true },
     // On phones the fourth button is Approvals for approvers, Salary slips for everyone else.
     { href: "/salary", label: "Salary slips", icon: "rupee", primary: !canApprove },
+    { href: "/visits", label: "Customer visits", icon: "briefcase" },
     ...(canApprove ? [{ href: "/approvals", label: "Approvals", icon: "check", primary: true }] : []),
     { href: "/password", label: "My password", icon: "lock" },
     ...(isAdmin

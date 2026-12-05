@@ -146,7 +146,7 @@ export async function sendMorningSummary(today: string) {
   const p = await enabled();
   if (!p) return false;
   const rows = await prisma.attendanceDay.findMany({
-    where: { date: dateOnly(today), employee: { active: true, deviceUserId: { not: null } } },
+    where: { date: dateOnly(today), employee: { active: true, OR: [{ deviceUserId: { not: null } }, { locationPunch: true }] } },
     include: { employee: { include: { shift: true } } },
     orderBy: { employee: { name: "asc" } },
   });

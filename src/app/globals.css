@@ -395,3 +395,8 @@ a.plain-link:hover b { text-decoration: underline; }
 .form-note svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
 .form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 @media (max-width: 640px) { .form-actions > * { flex: 1 1 auto; justify-content: center; } }
+
+/* Phone punch (warehouse staff): one big thumb-sized button */
+.phone-punch > button { width: 100%; min-height: 56px; font-size: 17px; border-radius: 14px; }
+.phone-punch > button svg { width: 20px; height: 20px; }
+@media (min-width: 720px) { .phone-punch > button { width: auto; min-width: 260px; } }

@@ -22,12 +22,14 @@ export async function processDate(date: string): Promise<number> {
     const monthStart = dateOnly(`${date.slice(0, 7)}-01`);
     const earlier = { employeeId: emp.id, date: { gte: monthStart, lt: dateOnly(date) } };
     const [punches, leave, reg, permissionsUsed, graceUsed] = await Promise.all([
-      emp.deviceUserId
-        ? prisma.rawPunch.findMany({
-            where: { deviceUserId: emp.deviceUserId, punchTime: { gte: from, lt: to } },
-            select: { punchTime: true },
-          })
-        : Promise.resolve([]),
+      // Fingerprint machine punches (by machine number) and phone punches at a work site (by employee).
+      prisma.rawPunch.findMany({
+        where: {
+          punchTime: { gte: from, lt: to },
+          OR: [...(emp.deviceUserId ? [{ deviceUserId: emp.deviceUserId }] : []), { employeeId: emp.id, source: "location" }],
+        },
+        select: { punchTime: true },
+      }),
       prisma.leaveRequest.findFirst({
         where: {
           employeeId: emp.id,
@@ -44,6 +46,9 @@ export async function processDate(date: string): Promise<number> {
       prisma.attendanceDay.count({ where: { ...earlier, permissionUsed: true } }),
       prisma.attendanceDay.count({ where: { ...earlier, graceUsed: true } }),
     ]);
+    const visits = await prisma.customerVisit.findMany({
+      where: { employeeId: emp.id, date: dateOnly(date), status: "APPROVED" },
+    });
     const r = evaluateDay({
       date,
       shift: emp.shift,
@@ -54,6 +59,7 @@ export async function processDate(date: string): Promise<number> {
       manual: reg ? { inTime: reg.inTime, outTime: reg.outTime } : null,
       permissionsUsed,
       graceUsed,
+      visits: visits.map((v) => (v.fullDay ? { fullDay: true as const } : { from: v.fromTime!, to: v.toTime! })),
     });
     await prisma.attendanceDay.upsert({
       where: { employeeId_date: { employeeId: emp.id, date: dateOnly(date) } },

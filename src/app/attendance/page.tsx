@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
-import { dateOnly, istDateString, monthDates, todayIst } from "@/lib/domain/time";
+import { addDays, dateOnly, istDateString, istDateTime, monthDates, todayIst } from "@/lib/domain/time";
 import { REGULARISE_PER_MONTH, REGULARISE_WITHIN_WORKING_DAYS, workingDaysBetween } from "@/lib/domain/leave-policy";
 import { isMonthLocked } from "@/lib/server/attendance-service";
 import { liveStatus, StatusBadge } from "@/components/StatusBadge";
@@ -31,6 +31,13 @@ export default async function AttendancePage({
     where: { employeeId, date: { gte: dateOnly(dates[0]), lte: dateOnly(dates[dates.length - 1]) } },
     orderBy: { date: "asc" },
   });
+  // Days with a phone punch at a work site get a "Phone" mark, so HR can tell them apart.
+  const phoneDays = new Set(
+    (await prisma.rawPunch.findMany({
+      where: { employeeId, source: "location", punchTime: { gte: istDateTime(dates[0], "00:00"), lt: istDateTime(addDays(dates[dates.length - 1], 1), "00:00") } },
+      select: { punchTime: true },
+    })).map((p) => istDateString(p.punchTime)),
+  );
 
   async function regularise(form: FormData) {
     "use server";
@@ -112,6 +119,7 @@ export default async function AttendancePage({
                   <StatusBadge status={shown(d)} extra={d.leaveCode} />
                   {d.permissionUsed && <span className="badge plain" style={{ marginLeft: 6 }}>Permission</span>}
                   {d.graceUsed && <span className="badge plain" style={{ marginLeft: 6 }}>Grace</span>}
+                  {phoneDays.has(istDateString(d.date)) && <span className="badge plain" style={{ marginLeft: 6 }} title="Punched from phone at a work site">Phone</span>}
                 </td>
                 <td>{fmtTime(d.firstIn)}</td><td>{fmtTime(d.lastOut)}</td><td>{fmtHours(d.workedMinutes)}</td>
                 <td>{d.lateMinutes ? <span className="error">{d.lateMinutes}m</span> : "–"}</td><td>{fmtHours(d.otMinutes)}</td>

@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  serverExternalPackages: ["nodemailer"],
   // Some eSSL firmware calls the .aspx paths used by the vendor's own server.
   async rewrites() {
     return [

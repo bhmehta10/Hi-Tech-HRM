@@ -5,15 +5,19 @@ import { leaveBalances } from "@/lib/server/leave-service";
 import { dateOnly, todayIst } from "@/lib/domain/time";
 import { liveStatus, statusLabel, statusTone } from "@/components/StatusBadge";
 import { fmtHours, fmtLong, fmtStamp, fmtTime } from "@/components/format";
-import { CardHead, PageHead } from "@/components/ui";
+import { CardHead, PageHead, Person } from "@/components/ui";
+import { minutesLate } from "@/lib/domain/late";
 import { PhonePunch } from "@/components/PhonePunch";
 import { todaysPhonePunches } from "@/lib/server/location-punch";
 import { istDateTime } from "@/lib/domain/time";
 
+const ORDER: Record<string, number> = { NOT_IN_YET: 0, AT_WORK: 1, PRESENT: 2, HALF_DAY: 3, LEAVE: 4, WEEKLY_OFF: 5, HOLIDAY: 6 };
+
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ who?: string }> }) {
   const user = await requireUser();
+  const { who } = await searchParams;
   const today = todayIst();
   const [mine, balances, me] = await Promise.all([
     prisma.attendanceDay.findUnique({ where: { employeeId_date: { employeeId: user.id, date: dateOnly(today) } } }),
@@ -24,17 +28,25 @@ export default async function Home() {
   const phonePunches = me?.locationPunch ? await todaysPhonePunches(user.id, istDateTime(today, "00:00")) : null;
 
   let team: { status: string; _count: number }[] = [];
+  let people: { id: number; name: string; status: string; firstIn: Date | null; late: number }[] = [];
   let pending = 0;
   let devices: { serial: string; name: string | null; lastSeenAt: Date | null }[] = [];
   if (user.role !== "EMPLOYEE") {
-    const scope = user.role === "ADMIN" ? {} : { employee: { managerId: user.id } };
-    const grouped = await prisma.attendanceDay.groupBy({
-      by: ["status"], where: { date: dateOnly(today), ...scope }, _count: true,
+    // People who never punch (not on the fingerprint machine or phone punch, such as the Director) are left out.
+    const rows = await prisma.attendanceDay.findMany({
+      where: { date: dateOnly(today), employee: { active: true, OR: [{ deviceUserId: { not: null } }, { locationPunch: true }], ...(user.role === "ADMIN" ? {} : { managerId: user.id }) } },
+      include: { employee: { include: { shift: true } } },
     });
     // Today is still running, so show "At work" / "Not in yet" instead of missed punch / absent.
+    people = rows
+      .map((r) => ({ id: r.employeeId, name: r.employee.name, status: liveStatus(r.status, true), firstIn: r.firstIn, late: minutesLate(today, r.firstIn, r.employee.shift) }))
+      .sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || b.late - a.late || a.name.localeCompare(b.name));
     const merged = new Map<string, number>();
-    for (const g of grouped) merged.set(liveStatus(g.status, true), (merged.get(liveStatus(g.status, true)) ?? 0) + g._count);
-    team = [...merged].map(([status, n]) => ({ status, _count: n }));
+    for (const p of people) merged.set(p.status, (merged.get(p.status) ?? 0) + 1);
+    team = [...merged].map(([status, n]) => ({ status, _count: n })).sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9));
+    const lateCount = people.filter((p) => p.late > 0).length;
+    // "Came late" sits right after "Not in yet" (it overlaps "At work", which is fine: it is a flag, not a status).
+    if (lateCount) team.splice(team[0]?.status === "NOT_IN_YET" ? 1 : 0, 0, { status: "LATE", _count: lateCount });
     const approverScope = user.role === "ADMIN" ? {} : { employee: { managerId: user.id } };
     pending =
       (await prisma.leaveRequest.count({ where: { status: "PENDING", ...approverScope } })) +
@@ -44,7 +56,8 @@ export default async function Home() {
 
   const hour = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }));
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const shown = balances.filter((b) => b.annualQuota.gt(0));
+  // A used-up probation balance means nothing to confirmed staff, so it is left off.
+  const shown = balances.filter((b) => b.annualQuota.gt(0) && !(b.code === "PROB" && b.balance === 0));
 
   return (
     <>
@@ -105,11 +118,26 @@ export default async function Home() {
             {team.length === 0 ? (
               <p className="muted">No attendance processed yet today.</p>
             ) : (
-              <div className="grid">
-                {team.map((t) => (
-                  <div key={t.status} className={`tile ${statusTone(t.status)}`}><div className="stat">{t._count}</div><div className="label">{statusLabel(t.status)}</div></div>
-                ))}
-              </div>
+              <>
+                <div className="grid">
+                  {team.map((t) => (
+                    <Link key={t.status} href={who === t.status ? "/#today" : `/?who=${t.status}#today`} scroll={false}
+                      className={`tile tile-link ${t.status === "LATE" ? "t-warn" : statusTone(t.status)} ${who === t.status ? "selected" : ""}`} aria-pressed={who === t.status}>
+                      <div className="stat">{t._count}</div><div className="label">{t.status === "LATE" ? "Came late" : statusLabel(t.status)}</div>
+                    </Link>
+                  ))}
+                </div>
+                <div className="list today-list" id="today">
+                  {people.filter((p) => !who || (who === "LATE" ? p.late > 0 : p.status === who)).map((p) => (
+                    <div key={p.id}>
+                      <Person name={p.name} sub={p.firstIn ? `In at ${fmtTime(p.firstIn)}${p.late ? `, ${p.late < 60 ? `${p.late} min` : fmtHours(p.late)} late` : ""}` : undefined} />
+                      <span className="spacer" />
+                      <Link href={`/attendance?emp=${p.id}`} className={`badge s-${p.status}`}>{statusLabel(p.status)}</Link>
+                    </div>
+                  ))}
+                </div>
+                {who && <Link href="/#today" scroll={false} className="muted" style={{ display: "inline-block", marginTop: 8, fontSize: 13 }}>Show everyone</Link>}
+              </>
             )}
           </div>
         )}

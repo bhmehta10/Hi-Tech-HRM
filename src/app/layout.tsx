@@ -36,19 +36,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const user = await currentUser();
   const isAdmin = user?.role === "ADMIN";
   const canApprove = user && user.role !== "EMPLOYEE";
-  const items: NavItem[] = user?.mustChangePassword ? [{ href: "/password", label: "Choose password", icon: "lock" }] : [
-    { href: "/", label: "Home", icon: "home" },
-    { href: "/attendance", label: "Attendance", icon: "clock" },
-    { href: "/leave", label: "Leave", icon: "calendar" },
+  const items: NavItem[] = user?.mustChangePassword ? [{ href: "/password", label: "Choose password", icon: "lock", primary: true }] : [
+    { href: "/", label: "Home", icon: "home", primary: true },
+    { href: "/attendance", label: "Attendance", icon: "clock", primary: true },
+    { href: "/leave", label: "Leave", icon: "calendar", primary: true },
+    // On phones the fourth button is Approvals for approvers, Salary slips for everyone else.
+    { href: "/salary", label: "Salary slips", icon: "rupee", primary: !canApprove },
     { href: "/visits", label: "Customer visits", icon: "briefcase" },
-    { href: "/salary", label: "Salary slips", icon: "rupee" },
+    ...(canApprove ? [{ href: "/approvals", label: "Approvals", icon: "check", primary: true }] : []),
     { href: "/password", label: "My password", icon: "lock" },
-    ...(canApprove ? [{ href: "/approvals", label: "Approvals", icon: "check" }] : []),
     ...(isAdmin
       ? [
           { href: "/admin/employees", label: "Employees", icon: "users", group: "Manage" },
           { href: "/admin/reports", label: "Reports", icon: "chart", group: "Manage" },
           { href: "/admin/payroll", label: "Salary", icon: "rupee", group: "Manage" },
+          { href: "/admin/email", label: "Email and backup", icon: "mail", group: "Manage" },
           { href: "/admin/setup", label: "Setup", icon: "settings", group: "Manage" },
         ]
       : []),

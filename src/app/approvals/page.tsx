@@ -6,6 +6,7 @@ import { creditCompOff } from "@/lib/server/leave-service";
 import { visitTimeLabel } from "@/lib/domain/customer-visit";
 import { BALANCE_TRACKED } from "@/lib/domain/leave-policy";
 import { audit } from "@/lib/server/audit";
+import { notifyDecision } from "@/lib/server/notify";
 import { fmtDate, fmtDay } from "@/components/format";
 import { CardHead, Empty, PageHead, Person } from "@/components/ui";
 
@@ -50,6 +51,7 @@ export default async function ApprovalsPage() {
       }
     });
     await audit(u.id, approve ? "approve" : "reject", "LeaveRequest", id);
+    await notifyDecision("leave", id, approve, u.name);
     if (approve) await reprocessFrom(fmtDate(req.fromDate));
     revalidatePath("/approvals");
   }
@@ -63,6 +65,7 @@ export default async function ApprovalsPage() {
     if (!reg) return;
     await prisma.regularisation.update({ where: { id }, data: { status: approve ? "APPROVED" : "REJECTED", approverId: u.id, decidedAt: new Date() } });
     await audit(u.id, approve ? "approve" : "reject", "Regularisation", id);
+    await notifyDecision("punch", id, approve, u.name);
     if (approve) await reprocessFrom(fmtDate(reg.date));
     revalidatePath("/approvals");
   }
@@ -77,6 +80,7 @@ export default async function ApprovalsPage() {
     await prisma.compOffClaim.update({ where: { id }, data: { status: approve ? "APPROVED" : "REJECTED", approverId: u.id, decidedAt: new Date() } });
     if (approve) await creditCompOff(claim.employeeId, fmtDate(claim.date), Number(claim.days), id);
     await audit(u.id, approve ? "approve" : "reject", "CompOffClaim", id);
+    await notifyDecision("compoff", id, approve, u.name);
     revalidatePath("/approvals");
   }
 

@@ -112,6 +112,8 @@ model Employee {
   salaryStructures  SalaryStructure[]
   salaryAdjustments SalaryAdjustment[]
   payslips          Payslip[]
+  customerVisits    CustomerVisit[]    @relation("VisitApplicant")
+  visitApprovals    CustomerVisit[]    @relation("VisitApprover")
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 }
@@ -164,6 +166,8 @@ model AttendanceDay {
   status         DayStatus
   /// Leave type code when status = LEAVE
   leaveCode      String?
+  /// Minutes on approved customer visits this day; above 0 shows a "Customer visit" mark
+  visitMinutes   Int       @default(0)
   processedAt    DateTime  @default(now())
 
   @@unique([employeeId, date])
@@ -370,4 +374,30 @@ model CompanyProfile {
   signatoryName  String?
   signatoryTitle String?
   updatedAt      DateTime @updatedAt
+}
+
+/// A salesperson out on a customer visit (on duty, away from the office). Once approved, the time
+/// counts as worked: no absent, late, half day or missed punch for it, and no leave or permission used.
+model CustomerVisit {
+  id           Int           @id @default(autoincrement())
+  employeeId   Int
+  employee     Employee      @relation("VisitApplicant", fields: [employeeId], references: [id])
+  date         DateTime      @db.Date
+  /// True for the whole working day; otherwise fromTime to toTime ("HH:MM")
+  fullDay      Boolean       @default(false)
+  fromTime     String?
+  toTime       String?
+  customer     String
+  place        String?
+  purpose      String
+  status       RequestStatus @default(PENDING)
+  approverId   Int?
+  approver     Employee?     @relation("VisitApprover", fields: [approverId], references: [id])
+  decidedAt    DateTime?
+  /// HR admin who entered it for the employee (approved straight away)
+  enteredById  Int?
+  createdAt    DateTime      @default(now())
+
+  @@index([employeeId, date])
+  @@index([date])
 }

@@ -89,6 +89,8 @@ export default async function EditEmployeePage({
     if (plan.reprocess) await processRange(plan.reprocess.from, plan.reprocess.to);
     // A new machine number: re-read last month's and this month's punches for them.
     if (changes.includes("deviceUserId") && rest.deviceUserId) await processRange(previousMonthStart(today), today);
+    // A new shift re-reads this month's days under its rules (locked months are left alone).
+    else if (changes.includes("shiftId")) await processRange(`${today.slice(0, 7)}-01`, today);
     // Leave follows the joining date; credit anything that is now due straight away.
     if (plan.direction || changes.includes("probationMonths")) await applyLeavePolicy(today);
 

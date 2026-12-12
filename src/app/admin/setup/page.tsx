@@ -79,10 +79,14 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
       permissionMinutes: Number(form.get("permissionMinutes")) || 0,
       permissionsPerMonth: Number(form.get("permissionsPerMonth")) || 0,
       graceUsesPerMonth: Number(form.get("graceUsesPerMonth")) || 0,
+      fixedEnd: form.get("fixedEnd") === "on",
+      otHalfDayAfter: time("otHalfDayAfter"),
     };
     const id = Number(form.get("id"));
     if (id) await prisma.shift.update({ where: { id }, data });
     else await prisma.shift.create({ data });
+    // New rules apply to this month's days straight away (locked months are left alone).
+    if (id) await reprocessFrom(`${istDateString(new Date()).slice(0, 7)}-01`);
     revalidatePath("/admin/setup");
   }
 
@@ -300,7 +304,9 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
         <p className="sub">
           Working hours and weekly offs. For flexi timing, fill in &quot;Latest start&quot;: Start is then the earliest counted
           start, the day runs &quot;Full day&quot; minutes from the first punch, grace forgives a small shortfall a few times a month,
-          and permissions cover late coming or early going. Changes apply when attendance is next processed.
+          and permissions cover late coming or early going. Set &quot;Flexi day ends&quot; to &quot;At the End time&quot; when everyone must stay
+          until the End time however early they came (warehouse). &quot;Half-day overtime if out after&quot; adds half a day&apos;s pay for each
+          full day the last punch is later than that time; leave it empty for no overtime. Saving a shift recalculates this month&apos;s attendance.
         </p>
         {[...shifts, null].map((s) => (
           <form key={s?.id ?? "new"} action={saveShift} className="shift-box">
@@ -316,6 +322,8 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
               <label>Permission (min)<input type="number" name="permissionMinutes" defaultValue={s?.permissionMinutes ?? 120} /></label>
               <label>Permissions / month<input type="number" name="permissionsPerMonth" defaultValue={s?.permissionsPerMonth ?? 2} /></label>
               <label>Grace uses / month<input type="number" name="graceUsesPerMonth" defaultValue={s?.graceUsesPerMonth ?? 3} /></label>
+              <label>Half-day overtime if out after<input type="time" name="otHalfDayAfter" defaultValue={s?.otHalfDayAfter ?? ""} /></label>
+              <label>Flexi day ends<select name="fixedEnd" defaultValue={s?.fixedEnd ? "on" : "off"}><option value="off">Full day from first punch</option><option value="on">At the End time</option></select></label>
             </div>
             <div className="row" style={{ marginTop: 14 }}>
               <div>

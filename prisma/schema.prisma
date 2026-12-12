@@ -62,6 +62,10 @@ model Shift {
   permissionsPerMonth Int        @default(2)
   /// Flexi: how many times a month a shortfall of up to graceMinutes is forgiven
   graceUsesPerMonth   Int        @default(3)
+  /// Flexi with a fixed out time (warehouse): full day = in by latestStart and out at or after endTime
+  fixedEnd            Boolean    @default(false)
+  /// "HH:MM": on a full day, a last punch after this earns half a day's extra pay (warehouse overtime)
+  otHalfDayAfter      String?
   employees           Employee[]
 }
 
@@ -187,6 +191,8 @@ model AttendanceDay {
   permissionUsed Boolean   @default(false)
   /// Flexi: a small shortfall was forgiven under the monthly grace
   graceUsed      Boolean   @default(false)
+  /// Warehouse overtime: stayed past the shift's overtime time on a full day (half a day's extra pay)
+  otHalfDay      Boolean   @default(false)
   status         DayStatus
   /// Leave type code when status = LEAVE
   leaveCode      String?

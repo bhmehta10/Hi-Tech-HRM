@@ -75,3 +75,45 @@ describe("flexi timing", () => {
     expect(r.leaveCode).toBe("PL");
   });
 });
+
+describe("Warehouse: in by 11:30, full day from 6 PM, half-day overtime after 6:45 PM", () => {
+  const wh: ShiftRules = {
+    startTime: "08:30", endTime: "18:00", graceMinutes: 10, fullDayMinutes: 510, halfDayMinutes: 255,
+    otThresholdMinutes: 0, weeklyOffs: [0], latestStart: "11:30", permissionMinutes: 120,
+    permissionsPerMonth: 2, graceUsesPerMonth: 3, fixedEnd: true, otHalfDayAfter: "18:45",
+  };
+  const day = (inT: string, outT: string, extra: object = {}) =>
+    evaluateDay({ date: "2026-12-09", shift: wh, isHoliday: false, punches: [istDateTime("2026-12-09", inT), istDateTime("2026-12-09", outT)], ...extra });
+
+  it("is a full day when in at 11:20 and out at 6:05, without using a permission", () => {
+    expect(day("11:20", "18:05")).toMatchObject({ status: "PRESENT", permissionUsed: false, graceUsed: false, otHalfDay: false });
+  });
+  it("is a full day when in at 9:00 and out at 6:00", () => {
+    expect(day("09:00", "18:00")).toMatchObject({ status: "PRESENT", permissionUsed: false });
+  });
+  it("forgives leaving up to 10 minutes before 6 with grace", () => {
+    expect(day("10:00", "17:52")).toMatchObject({ status: "PRESENT", graceUsed: true });
+  });
+  it("uses a permission for leaving at 5 PM", () => {
+    expect(day("10:00", "17:00")).toMatchObject({ status: "PRESENT", permissionUsed: true });
+  });
+  it("is a half day for leaving at 5 PM with no permissions left", () => {
+    expect(day("10:00", "17:00", { permissionsUsed: 2 })).toMatchObject({ status: "HALF_DAY", otHalfDay: false });
+  });
+  it("uses a permission for coming in at 12:15", () => {
+    expect(day("12:15", "18:10")).toMatchObject({ status: "PRESENT", permissionUsed: true });
+  });
+  it("is a half day for coming in after 1:30", () => {
+    expect(day("13:45", "18:10")).toMatchObject({ status: "HALF_DAY" });
+  });
+  it("earns half-day overtime for staying past 6:45 PM", () => {
+    expect(day("10:00", "18:45")).toMatchObject({ status: "PRESENT", otHalfDay: false });
+    expect(day("10:00", "18:50")).toMatchObject({ status: "PRESENT", otHalfDay: true });
+  });
+  it("gives no overtime on a half day", () => {
+    expect(day("13:45", "20:00")).toMatchObject({ status: "HALF_DAY", otHalfDay: false });
+  });
+  it("gives no overtime on shifts without an overtime time", () => {
+    expect(evaluateDay({ date: D, shift: flexi, isHoliday: false, punches: [at("09:00"), at("21:00")] })).toMatchObject({ otHalfDay: false });
+  });
+});

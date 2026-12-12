@@ -48,6 +48,7 @@ export async function calculateMonth(month: string, actorId: number) {
       days: {
         inMonth: s.daysInMonth, paid: s.paidDays, lop: s.lopDays, present: s.present + s.halfDays * 0.5,
         paidLeave: s.paidLeave, weeklyOffsHolidays: s.weeklyOffs + s.holidays, plEncashed: s.plEncashed,
+        otHalfDays: s.otHalfDays,
       },
       adjustments: adjustments.filter((a) => a.employeeId === r.id).map((a) => ({ name: a.name, amount: Number(a.amount), deduction: a.deduction })),
     });

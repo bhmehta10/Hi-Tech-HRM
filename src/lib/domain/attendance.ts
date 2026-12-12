@@ -24,6 +24,14 @@ export interface ShiftRules {
   permissionMinutes?: number;
   permissionsPerMonth?: number;
   graceUsesPerMonth?: number;
+  /**
+   * Flexi with a fixed out time (warehouse): a full day is a first punch by latestStart and a
+   * last punch at or after endTime, however early the person came. Early going is measured
+   * from endTime instead of "full day minutes from the first punch".
+   */
+  fixedEnd?: boolean;
+  /** "HH:MM": on a full day, a last punch after this time earns half a day's pay as overtime (warehouse) */
+  otHalfDayAfter?: string | null;
 }
 
 export interface DayContext {
@@ -56,6 +64,8 @@ export interface DayResult {
   leaveCode: string | null;
   permissionUsed: boolean;
   graceUsed: boolean;
+  /** Stayed past the shift's overtime time on a full day: half a day's extra pay */
+  otHalfDay: boolean;
   /** Minutes spent on approved customer visits that day (0 if none). */
   visitMinutes: number;
 }
@@ -88,7 +98,15 @@ export function visitBounds(date: string, shift: ShiftRules, v: Visit): { start:
   return shiftBounds(date, { ...shift, startTime: v.from, endTime: v.to });
 }
 
+/** A day's status, plus the warehouse half-day overtime for a full day with a late enough out punch. */
 export function evaluateDay(ctx: DayContext): DayResult {
+  const r = evaluateDayStatus(ctx);
+  const after = ctx.shift.otHalfDayAfter;
+  const otHalfDay = !!after && r.status === "PRESENT" && !!r.lastOut && r.lastOut > istDateTime(ctx.date, after);
+  return { ...r, otHalfDay };
+}
+
+function evaluateDayStatus(ctx: DayContext): Omit<DayResult, "otHalfDay"> {
   const { shift, date } = ctx;
   const { start, end } = shiftBounds(date, shift);
   const { from, to } = punchWindow(date, shift);
@@ -170,7 +188,7 @@ export function evaluateDay(ctx: DayContext): DayResult {
  * - No overtime is counted.
  * - An approved half-day leave needs only halfDayMinutes worked that day.
  */
-function evaluateFlexi(ctx: DayContext, firstIn: Date, lastOut: Date, visitMinutes: number): DayResult {
+function evaluateFlexi(ctx: DayContext, firstIn: Date, lastOut: Date, visitMinutes: number): Omit<DayResult, "otHalfDay"> {
   const { shift, date } = ctx;
   const earliest = istDateTime(date, shift.startTime);
   const latest = istDateTime(date, shift.latestStart!);
@@ -184,7 +202,7 @@ function evaluateFlexi(ctx: DayContext, firstIn: Date, lastOut: Date, visitMinut
     firstIn, lastOut, workedMinutes: worked, lateMinutes: lateBy, otMinutes: 0,
     leaveCode: null as string | null, permissionUsed: false, graceUsed: false, visitMinutes,
   };
-  const partial = (): DayResult => ({ ...base, status: worked >= shift.halfDayMinutes ? "HALF_DAY" : "ABSENT" });
+  const partial = (): Omit<DayResult, "otHalfDay"> => ({ ...base, status: worked >= shift.halfDayMinutes ? "HALF_DAY" : "ABSENT" });
 
   if (ctx.halfDayLeaveCode) {
     return worked >= shift.halfDayMinutes
@@ -192,7 +210,10 @@ function evaluateFlexi(ctx: DayContext, firstIn: Date, lastOut: Date, visitMinut
       : { ...base, status: "ABSENT", leaveCode: ctx.halfDayLeaveCode };
   }
 
-  const shortfall = shift.fullDayMinutes - worked;
+  // Fixed out time: short by however long before endTime the person left.
+  const shortfall = shift.fixedEnd
+    ? minutesBetween(lastOut, shiftBounds(date, shift).end)
+    : shift.fullDayMinutes - worked;
   if (lateBy > permMin) return partial();
   if (lateBy > 0) {
     // Late within the permission window: one permission covers it if enough hours are worked.

@@ -35,6 +35,7 @@ export function PhonePunch({ punchedToday, lastPunch }: { punchedToday: number; 
         start(async () => {
           const r = await phonePunch({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracyM: p.coords.accuracy });
           if (r.ok) {
+            navigator.vibrate?.(25);
             setMsg({
               kind: "ok",
               text: r.repeat

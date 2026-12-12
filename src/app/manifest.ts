@@ -12,7 +12,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#ffffff",
+    // Android shows the red icon on a red background while the app starts.
+    background_color: "#d71e25",
     theme_color: "#ffffff",
     categories: ["business", "productivity"],
     icons: [

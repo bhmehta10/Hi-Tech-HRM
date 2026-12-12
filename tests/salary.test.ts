@@ -82,6 +82,13 @@ describe("calculateSalary", () => {
     expect(s.earnings.map((e) => e.amount)).toEqual([14032, 5613, 3742]);
     expect(s.gross).toBe(23387);
   });
+  it("pays warehouse overtime as half a day's pay per day", () => {
+    const b = base();
+    const s = calculateSalary({ ...b, days: { ...b.days, otHalfDays: 3 } });
+    // 25,000 / days in month / 2 x 3
+    expect(s.earnings.at(-1)).toEqual({ name: "Overtime (3 × half day)", amount: Math.round((25000 / b.days.inMonth / 2) * 3) });
+    expect(s.gross).toBe(25000 + Math.round((25000 / b.days.inMonth / 2) * 3));
+  });
   it("caps PF at the ceiling unless Full", () => {
     const st = { ...base().structure, earnings: [{ name: "Basic", amount: 40000 }] };
     expect(calculateSalary(base({ structure: st })).deductions[0].amount).toBe(3000);

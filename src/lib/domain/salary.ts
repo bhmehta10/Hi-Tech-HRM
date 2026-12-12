@@ -218,7 +218,7 @@ export interface SlipData {
     code: string; name: string; designation?: string; department?: string; joinDate?: string;
     pan?: string; uan?: string; esiNumber?: string; bankAccount?: string; bankIfsc?: string;
   };
-  days: { inMonth: number; paid: number; lop: number; present: number; paidLeave: number; weeklyOffsHolidays: number; plEncashed: number };
+  days: { inMonth: number; paid: number; lop: number; present: number; paidLeave: number; weeklyOffsHolidays: number; plEncashed: number; otHalfDays?: number };
   earnings: SlipLine[];
   deductions: SlipLine[];
   employer: SlipLine[];
@@ -252,6 +252,10 @@ export function calculateSalary(input: CalcInput): SlipData {
   if (days.plEncashed > 0) {
     const basis = pfWageFull || fullGross;
     earnings.push({ name: `Leave encashment (${days.plEncashed} PL)`, amount: r0((basis / ENCASHMENT_DIVISOR) * days.plEncashed) });
+  }
+  // Warehouse overtime: half a day's pay (monthly gross / days in month / 2) for each day.
+  if (days.otHalfDays && days.otHalfDays > 0 && days.inMonth) {
+    earnings.push({ name: `Overtime (${days.otHalfDays} × half day)`, amount: r0((fullGross / days.inMonth / 2) * days.otHalfDays) });
   }
   for (const a of input.adjustments.filter((a) => !a.deduction)) earnings.push({ name: a.name, amount: r0(a.amount) });
 

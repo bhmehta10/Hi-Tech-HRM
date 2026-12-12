@@ -7,6 +7,7 @@ export interface MonthDay {
   lateMinutes: number;
   otMinutes: number;
   permissionUsed?: boolean;
+  otHalfDay?: boolean;
 }
 
 export interface MonthSummary {
@@ -26,6 +27,8 @@ export interface MonthSummary {
   permissions: number;
   /** PL paid out at year end, paid with this month's salary */
   plEncashed: number;
+  /** Warehouse overtime days, each paid as half a day's pay */
+  otHalfDays: number;
 }
 
 /**
@@ -51,11 +54,13 @@ export function summariseMonth(days: MonthDay[], unpaidLeaveCodes: Set<string>):
     otHours: 0,
     permissions: 0,
     plEncashed: 0,
+    otHalfDays: 0,
   };
   let otMinutes = 0;
   for (const d of days) {
     if (d.lateMinutes > 0) s.lateCount++;
     if (d.permissionUsed) s.permissions++;
+    if (d.otHalfDay) s.otHalfDays++;
     if (d.status !== "LEAVE" && d.leaveCode) {
       // Half-day leave on a worked (or missed) day.
       if (unpaidLeaveCodes.has(d.leaveCode)) s.unpaidLeave += 0.5;
@@ -104,6 +109,7 @@ export const TALLY_COLUMNS = [
   "OT Hours",
   "Permissions Used",
   "PL Encashed Days",
+  "OT Half Days",
 ] as const;
 
 export function toTallyCsv(rows: { code: string; name: string; summary: MonthSummary }[]): string {
@@ -112,7 +118,7 @@ export function toTallyCsv(rows: { code: string; name: string; summary: MonthSum
     lines.push(
       [code, name, s.daysInMonth, s.present, s.halfDays, s.paidLeave, s.unpaidLeave, s.weeklyOffs,
         s.holidays, s.absent, s.missedPunch, s.paidDays, s.lopDays, s.lateCount, s.otHours,
-        s.permissions, s.plEncashed]
+        s.permissions, s.plEncashed, s.otHalfDays]
         .map(csvCell)
         .join(","),
     );

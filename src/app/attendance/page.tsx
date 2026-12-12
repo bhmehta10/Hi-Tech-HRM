@@ -105,8 +105,9 @@ export default async function AttendancePage({
 
       {flexi && (
         <p className="sub">
-          Flexi timing: first punch between {shift!.startTime} and {shift!.latestStart}, then {Math.floor(shift!.fullDayMinutes / 60)} h {shift!.fullDayMinutes % 60} min from your first punch
-          (a punch before {shift!.startTime} counts from {shift!.startTime}). Arriving late or leaving early by up to {shift!.permissionMinutes / 60} hours uses one of your {shift!.permissionsPerMonth} monthly permissions.
+          {shift!.fixedEnd ? <>Timing: first punch by {shift!.latestStart}, last punch at {shift!.endTime} or later</> : <>Flexi timing: first punch between {shift!.startTime} and {shift!.latestStart}, then {Math.floor(shift!.fullDayMinutes / 60)} h {shift!.fullDayMinutes % 60} min from your first punch</>}
+          {shift!.fixedEnd ? "." : ` (a punch before ${shift!.startTime} counts from ${shift!.startTime}).`}
+          {shift!.otHalfDayAfter ? ` Punching out after ${shift!.otHalfDayAfter} on a full day adds half a day's pay as overtime.` : ""} Arriving late or leaving early by up to {shift!.permissionMinutes / 60} hours uses one of your {shift!.permissionsPerMonth} monthly permissions.
         </p>
       )}
 
@@ -122,6 +123,7 @@ export default async function AttendancePage({
                   {d.visitMinutes > 0 && <span className="badge plain" style={{ marginLeft: 6 }} title="Approved customer visit counted as worked">Customer visit</span>}
                   {d.permissionUsed && <span className="badge plain" style={{ marginLeft: 6 }}>Permission</span>}
                   {d.graceUsed && <span className="badge plain" style={{ marginLeft: 6 }}>Grace</span>}
+                  {d.otHalfDay && <span className="badge plain" style={{ marginLeft: 6 }} title="Stayed late: half a day's extra pay">OT ½ day</span>}
                   {phoneDays.has(istDateString(d.date)) && <span className="badge plain" style={{ marginLeft: 6 }} title="Punched from phone at a work site">Phone</span>}
                 </td>
                 <td>{fmtTime(d.firstIn)}</td><td>{fmtTime(d.lastOut)}</td><td>{fmtHours(d.workedMinutes)}</td>

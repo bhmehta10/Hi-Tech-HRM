@@ -9,7 +9,7 @@ import { ensureLoginNames } from "@/lib/server/login-names";
 import { normaliseLoginName } from "@/lib/domain/login-name";
 import { addDays, dateOnly, istDateString } from "@/lib/domain/time";
 import { parseEmployeeList } from "@/lib/domain/employee-import";
-import { processRange } from "@/lib/server/attendance-service";
+import { processRange, reprocessFrom } from "@/lib/server/attendance-service";
 import { fmtDayYear } from "@/components/format";
 import { Alert, CardHead, PageHead, Person } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -205,6 +205,8 @@ export default async function EmployeesPage({ searchParams }: {
     }
     if (!id || Object.keys(data).length === 0) redirect("/admin/employees?msg=invalid");
     await prisma.employee.update({ where: { id }, data });
+    // A new shift re-reads this month's days under its rules (locked months are left alone).
+    if (data.shiftId) await reprocessFrom(`${istDateString(new Date()).slice(0, 7)}-01`);
     await audit(u.id, "update", "Employee", id, data);
     revalidatePath("/admin/employees");
     redirect("/admin/employees?msg=updated#terms");

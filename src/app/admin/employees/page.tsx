@@ -18,6 +18,8 @@ const ROLE_LABEL = { ADMIN: "HR admin", MANAGER: "Manager", EMPLOYEE: "Employee"
 
 export const dynamic = "force-dynamic";
 
+const optionalId = z.preprocess((v) => (v === "" || v === undefined ? undefined : v), z.coerce.number().int().positive().optional());
+
 const NewEmployee = z.object({
   code: z.string().trim().min(1),
   name: z.string().trim().min(1),
@@ -27,8 +29,10 @@ const NewEmployee = z.object({
   joinDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   deviceUserId: z.string().trim().optional().transform((v) => v || undefined),
   shiftId: z.coerce.number().int(),
-  departmentId: z.coerce.number().int().optional().or(z.literal("").transform(() => undefined)),
-  managerId: z.coerce.number().int().optional().or(z.literal("").transform(() => undefined)),
+  // "–" (no department / no manager) arrives as "". Coercing that gives 0, a row that doesn't
+  // exist, and the save failed with a server error. Blank means none.
+  departmentId: optionalId,
+  managerId: optionalId,
   password: z.string().min(8),
 });
 

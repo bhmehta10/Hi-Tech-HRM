@@ -10,6 +10,7 @@ import { minutesLate } from "@/lib/domain/late";
 import { PhonePunch } from "@/components/PhonePunch";
 import { todaysPhonePunches } from "@/lib/server/location-punch";
 import { istDateTime } from "@/lib/domain/time";
+import { InstallApp } from "@/components/InstallApp";
 
 const ORDER: Record<string, number> = { NOT_IN_YET: 0, AT_WORK: 1, PRESENT: 2, HALF_DAY: 3, LEAVE: 4, WEEKLY_OFF: 5, HOLIDAY: 6 };
 
@@ -62,6 +63,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   return (
     <>
       <PageHead title={`${greeting}, ${user.name.split(" ")[0]}`} sub={fmtLong(today)} />
+      <InstallApp />
 
       <div className="card hero">
         <h2>Your day</h2>

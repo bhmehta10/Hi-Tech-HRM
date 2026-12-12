@@ -7,5 +7,6 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|iclock|_next|favicon.ico).*)"],
+  // The app manifest, service worker, icons and offline page must load before sign-in.
+  matcher: ["/((?!login|iclock|_next|favicon.ico|manifest.webmanifest|sw.js|offline.html|icons/|icon.png|apple-icon.png).*)"],
 };

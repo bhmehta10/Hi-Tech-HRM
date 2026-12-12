@@ -400,3 +400,75 @@ a.plain-link:hover b { text-decoration: underline; }
 .phone-punch > button { width: 100%; min-height: 56px; font-size: 17px; border-radius: 14px; }
 .phone-punch > button svg { width: 20px; height: 20px; }
 @media (min-width: 720px) { .phone-punch > button { width: auto; min-width: 260px; } }
+
+/* ---------- Phone app ----------
+   The portal installs as a phone app (manifest.ts, public/sw.js). On phones the
+   screens read like a native app: light top bar, light tab bar with a red pill on the
+   current tab, a bottom sheet for "More", no grey tap flashes. */
+button.ghost { background: transparent; color: var(--muted); box-shadow: none; border-color: transparent; }
+button.ghost:hover { background: var(--panel-2); color: var(--text); }
+
+.install-card {
+  display: flex; gap: 14px; align-items: flex-start; padding: 16px; margin-bottom: 18px;
+  border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow);
+  border-left: 4px solid var(--accent);
+}
+.install-card img { border-radius: 12px; flex: none; }
+.install-text { min-width: 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
+.install-text > b { display: block; color: var(--text); font-size: 15px; font-family: var(--font-head); margin-bottom: 2px; }
+.install-text span b { color: var(--text); }
+.ios-share { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.ios-share svg { vertical-align: -2px; color: var(--info); }
+.install-actions { display: flex; gap: 8px; margin-top: 10px; }
+.install-actions button.ghost:only-child { padding-left: 0; }
+.auth-form .install-card { margin: 22px 0 0; text-align: left; }
+.auth-form .install-card button { width: auto; min-height: 32px; margin: 0; }
+.me-chip { display: none; }
+
+@media (max-width: 860px) {
+  html { -webkit-tap-highlight-color: transparent; }
+  body { overscroll-behavior-y: none; }
+  .side, .mobile-top, .more-sheet { -webkit-user-select: none; user-select: none; }
+
+  /* Top bar: logo, then who is signed in, then sign out. */
+  .mobile-top { padding: calc(10px + env(safe-area-inset-top)) 12px 10px 16px; background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: saturate(1.6) blur(12px); -webkit-backdrop-filter: saturate(1.6) blur(12px); }
+  .mobile-top form { margin-left: 0; }
+  .me-chip { display: flex; align-items: center; margin-left: auto; }
+  .me-chip .avatar { width: 30px; height: 30px; font-size: 12px; }
+
+  /* Tab bar */
+  .side {
+    background: var(--panel); color: var(--muted); border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 24px rgba(23, 24, 28, .06); padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  }
+  .nav > span > a, .nav-more { color: var(--muted); font-weight: 600; font-size: 11px; gap: 4px; padding: 4px 2px 6px; background: transparent; }
+  .nav > span > a svg, .nav-more svg {
+    width: 52px; height: 30px; padding: 5px 16px; border-radius: 99px; opacity: 1;
+    transition: background .2s, color .2s;
+  }
+  .nav > span > a:hover, .nav-more:hover { background: transparent; color: var(--text); }
+  .nav > span > a.active, .nav-more.active { background: transparent; color: var(--accent); }
+  .nav > span > a.active svg, .nav-more.active svg { background: var(--accent-soft); color: var(--accent); }
+  .nav > span > a:active svg, .nav-more:active svg { transform: scale(.92); }
+
+  /* "More" opens as a bottom sheet */
+  .more-backdrop { background: rgba(10, 10, 12, .4); animation: fade .2s ease-out; }
+  .more-sheet {
+    left: 0; right: 0; bottom: 0; border-radius: 22px 22px 0 0; padding: 8px 14px calc(76px + env(safe-area-inset-bottom));
+    background: var(--panel); box-shadow: 0 -12px 40px rgba(0, 0, 0, .18); z-index: -1; animation: sheet-up .22s ease-out;
+  }
+  .more-sheet::before { content: ""; grid-column: 1 / -1; justify-self: center; width: 38px; height: 4px; border-radius: 4px; background: var(--line); margin: 2px 0 6px; }
+  .more-sheet a { color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; font-weight: 600; }
+  .more-sheet a svg { width: 20px; height: 20px; color: var(--accent); }
+  .more-sheet a.active { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .more-sheet a:hover { background: var(--panel-2); color: var(--text); }
+  .more-sheet .more-label { color: var(--muted); }
+
+  /* Comfortable taps */
+  button, .btn { min-height: 44px; }
+  button.small, .btn.small, .icon-btn { min-height: 36px; }
+  main { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+}
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .more-sheet, .more-backdrop { animation: none; } }

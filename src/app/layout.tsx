@@ -9,6 +9,8 @@ import { Icon } from "@/components/Icon";
 import { Avatar } from "@/components/ui";
 import { Logo } from "@/components/Logo";
 import { AppRuntime } from "@/components/AppRuntime";
+import { MobileTop } from "@/components/MobileTop";
+import { LaunchScreen, launchScript } from "@/components/LaunchScreen";
 
 export const metadata: Metadata = {
   title: "Hi-Tech HRM",
@@ -73,8 +75,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       : []),
   ];
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: launchScript }} />
+      </head>
       <body>
+        <LaunchScreen />
         <AppRuntime />
         {user ? (
           <div className="shell">
@@ -88,7 +94,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </div>
             </aside>
             <div className="content">
-              <div className="mobile-top"><Brand /><span className="me-chip" title={user.name}><Avatar name={user.name} /></span><SignOut /></div>
+              <MobileTop items={items.map(({ href, label }) => ({ href, label }))} logo={<Brand />}>
+                <span className="me-chip" title={user.name}><Avatar name={user.name} /></span>
+                <SignOut />
+              </MobileTop>
               <main>{children}</main>
             </div>
           </div>

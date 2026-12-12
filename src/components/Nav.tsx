@@ -27,8 +27,8 @@ export function Nav({ items }: { items: NavItem[] }) {
     const active = isActive(it.href);
     return (
       <Link key={it.href} href={it.href} className={[cls, active ? "active" : ""].filter(Boolean).join(" ") || undefined} aria-current={active ? "page" : undefined}>
-        <Icon name={it.icon} />
-        {it.label}
+        <Icon name={it.icon} strong={active} />
+        <span className="nav-text">{it.label}</span>
       </Link>
     );
   };

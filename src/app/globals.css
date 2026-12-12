@@ -472,3 +472,93 @@ button.ghost:hover { background: var(--panel-2); color: var(--text); }
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .more-sheet, .more-backdrop { animation: none; } }
+
+/* ---------- Custom app finish (launch screen, header, motion, touch) ---------- */
+
+/* Launch screen: only in the installed app, once per start (see LaunchScreen.tsx). */
+.launch { display: none; }
+html.launching .launch {
+  display: flex; position: fixed; inset: 0; z-index: 1000; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(120% 80% at 50% 30%, #e3343a 0%, #d71e25 45%, #a5151b 100%); color: #fff;
+  transition: opacity .45s ease, transform .45s ease;
+}
+html.launching .launch-logo { animation: launch-in .6s cubic-bezier(.2, .8, .2, 1) both; }
+html.launching .launch-tag { font-family: var(--font-head); font-size: 13px; letter-spacing: .04em; opacity: .85; animation: launch-in .6s .15s cubic-bezier(.2, .8, .2, 1) both; }
+.launch-foot { position: absolute; bottom: calc(36px + env(safe-area-inset-bottom)); font-family: var(--font-head); font-weight: 600; font-size: 12px; letter-spacing: .35em; opacity: .7; }
+html.launched .launch { opacity: 0; transform: scale(1.04); pointer-events: none; }
+@keyframes launch-in { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
+
+/* Each screen eases in. */
+.screen { animation: screen-in .28s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes screen-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Loading placeholders */
+.skeleton { padding-top: 4px; }
+.sk { border-radius: 10px; background: linear-gradient(90deg, var(--neutral-soft) 0%, var(--panel-2) 50%, var(--neutral-soft) 100%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+.sk-title { height: 28px; width: 58%; margin-bottom: 10px; }
+.sk-sub { height: 16px; width: 40%; margin-bottom: 22px; }
+.sk-hero { height: 150px; border-radius: 18px; margin-bottom: 18px; }
+.sk-card { background: var(--panel); border-radius: 18px; padding: 18px; margin-bottom: 16px; display: grid; gap: 12px; box-shadow: var(--shadow); }
+.sk-line { height: 14px; }
+.sk-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sk-tile { height: 74px; border-radius: 14px; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* "Your day": brand red panel with the Hi mark as a watermark. */
+.hero {
+  border-left: 0; border-radius: 20px;
+  background: linear-gradient(135deg, #e0262d 0%, #c41a21 55%, #96121a 100%);
+  box-shadow: 0 16px 36px rgba(215, 30, 37, .28);
+}
+.hero::after {
+  right: -18px; top: -14px; width: 140px; height: 152px; border-radius: 0; opacity: .1;
+  background: url(/icons/mark-white.png) no-repeat center / contain;
+}
+.hero .fact { background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .14); }
+@media (prefers-color-scheme: dark) { .hero { box-shadow: 0 16px 36px rgba(0, 0, 0, .35); } }
+
+/* Card headings get a soft icon chip. */
+.card-head h2 svg { box-sizing: content-box; padding: 7px; border-radius: 10px; background: var(--accent-soft); width: 17px; height: 17px; }
+
+/* Touch feedback */
+a.tile-link:active, .list a:active, .more-sheet a:active, .card a.btn:active { transform: scale(.97); }
+button:active, .btn:active { transform: scale(.97); }
+button, .btn, a.tile-link, .more-sheet a { transition: transform .12s ease, background .15s, box-shadow .15s, color .15s; }
+
+@media (max-width: 860px) {
+  /* Header */
+  .mobile-top { min-height: calc(56px + env(safe-area-inset-top)); gap: 8px; transition: box-shadow .2s, border-color .2s; border-bottom-color: transparent; }
+  .mobile-top.scrolled, .mobile-top.is-home { border-bottom-color: var(--line); }
+  .mobile-top.scrolled { box-shadow: 0 6px 18px rgba(23, 24, 28, .06); }
+  .top-mark img { display: block; border-radius: 9px; }
+  .top-back { color: var(--text) !important; margin-left: -6px; }
+  .top-back svg { width: 22px; height: 22px; }
+  .top-title {
+    font-family: var(--font-head); font-weight: 700; font-size: 17px; letter-spacing: -0.01em; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+    opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s;
+  }
+  .top-title.show { opacity: 1; transform: none; }
+
+  /* Large page titles, like native apps */
+  .page-head { margin-bottom: 18px; }
+  .page-head h1 { font-size: 27px; letter-spacing: -0.02em; }
+
+  /* Cards: softer and rounder */
+  .card { border-radius: 18px; border-color: transparent; box-shadow: 0 1px 2px rgba(23, 24, 28, .04), 0 6px 20px rgba(23, 24, 28, .05); }
+  .tile { border-radius: 14px; }
+  .hero { padding: 20px; }
+  .hero .big { font-size: 28px; margin-bottom: 14px; }
+  .hero .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .hero .fact { min-width: 0; padding: 10px 12px; }
+  .install-card { border-radius: 18px; border-color: transparent; }
+
+  /* Tab bar labels */
+  .nav-text { display: block; }
+}
+@media (max-width: 860px) and (prefers-color-scheme: dark) {
+  .card { border-color: var(--line); box-shadow: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen, html.launching .launch-logo, html.launching .launch-tag, .sk { animation: none; }
+}

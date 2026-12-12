@@ -3,13 +3,18 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { jwtVerify, SignJWT } from "jose";
 import bcrypt from "bcryptjs";
+import { createHash } from "node:crypto";
+import { cache } from "react";
 import { prisma } from "./db";
 import { ensureLoginNames } from "./login-names";
 import { normaliseLoginName } from "@/lib/domain/login-name";
 import type { Role } from "@prisma/client";
 
 const COOKIE = "hrm_session";
-const MAX_AGE = 60 * 60 * 12; // 12 hours
+// HR admins sign in again every 12 hours. Staff stay signed in on their phone for 30 days,
+// so the app opens straight to Home like any other app.
+const ADMIN_MAX_AGE = 60 * 60 * 12;
+const STAFF_MAX_AGE = 60 * 60 * 24 * 30;
 
 function secret() {
   const s = process.env.SESSION_SECRET;
@@ -27,8 +32,14 @@ export interface SessionUser {
 
 export const MIN_PASSWORD = 8;
 
-async function startSession(emp: { id: number; name: string; role: Role; mustChangePassword: boolean }) {
-  const token = await new SignJWT({ name: emp.name, role: emp.role, ...(emp.mustChangePassword ? { pw: 1 } : {}) })
+/** A short fingerprint of the stored password: when HR resets it (or the person changes it), older sign-ins stop working. */
+function passwordStamp(passwordHash: string) {
+  return createHash("sha256").update(passwordHash).digest("base64url").slice(0, 12);
+}
+
+async function startSession(emp: { id: number; name: string; role: Role; mustChangePassword: boolean; passwordHash: string }) {
+  const MAX_AGE = emp.role === "ADMIN" ? ADMIN_MAX_AGE : STAFF_MAX_AGE;
+  const token = await new SignJWT({ name: emp.name, role: emp.role, pv: passwordStamp(emp.passwordHash), ...(emp.mustChangePassword ? { pw: 1 } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(emp.id))
     .setIssuedAt()
@@ -85,16 +96,22 @@ export async function logout() {
   (await cookies()).delete(COOKIE);
 }
 
-export async function currentUser(): Promise<SessionUser | null> {
+/** The signed-in person, checked against the database once per request: someone switched off,
+ *  given a new role, or whose password was reset is signed out even on a 30-day phone sign-in. */
+export const currentUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
+  let payload;
   try {
-    const { payload } = await jwtVerify(token, secret());
-    return { id: Number(payload.sub), name: String(payload.name), role: payload.role as Role, mustChangePassword: payload.pw === 1 };
+    ({ payload } = await jwtVerify(token, secret()));
   } catch {
     return null;
   }
-}
+  const emp = await prisma.employee.findUnique({ where: { id: Number(payload.sub) }, select: { active: true, role: true, passwordHash: true } });
+  if (!emp || !emp.active || emp.role !== payload.role) return null;
+  if (typeof payload.pv === "string" && payload.pv !== passwordStamp(emp.passwordHash)) return null;
+  return { id: Number(payload.sub), name: String(payload.name), role: payload.role as Role, mustChangePassword: payload.pw === 1 };
+});
 
 export async function requireUser(roles?: Role[]): Promise<SessionUser> {
   const user = await currentUser();

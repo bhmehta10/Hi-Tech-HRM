@@ -3,6 +3,7 @@ import { login } from "@/lib/server/auth";
 import { Icon } from "@/components/Icon";
 import { Alert } from "@/components/ui";
 import { Logo } from "@/components/Logo";
+import { InstallApp } from "@/components/InstallApp";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -38,6 +39,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <button type="submit">Sign in</button>
           </form>
           <p className="muted" style={{ marginTop: 18, textAlign: "center" }}>Forgot your password? Ask your HR admin to reset it.</p>
+          <InstallApp />
         </div>
       </section>
     </div>

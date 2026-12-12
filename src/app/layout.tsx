@@ -8,9 +8,26 @@ import { Nav, type NavItem } from "@/components/Nav";
 import { Icon } from "@/components/Icon";
 import { Avatar } from "@/components/ui";
 import { Logo } from "@/components/Logo";
+import { AppRuntime } from "@/components/AppRuntime";
 
-export const metadata: Metadata = { title: "Hi-Tech HRM", description: "Attendance, leave and payroll inputs for Hi-Tech Chemicals Converters Pvt. Ltd." };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#d71e25" };
+export const metadata: Metadata = {
+  title: "Hi-Tech HRM",
+  description: "Attendance, leave and payroll inputs for Hi-Tech Chemicals Converters Pvt. Ltd.",
+  applicationName: "Hi-Tech HRM",
+  // iPhone: "Add to Home Screen" opens full screen with this name under the icon.
+  appleWebApp: { capable: true, title: "Hi-Tech HRM", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+};
+// The phone's status bar takes the top bar's colour, so the app looks edge to edge.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#191b20" },
+  ],
+};
 
 const ROLE_LABEL = { ADMIN: "HR admin", MANAGER: "Manager", EMPLOYEE: "Employee" } as const;
 
@@ -58,6 +75,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en">
       <body>
+        <AppRuntime />
         {user ? (
           <div className="shell">
             <aside className="side">
@@ -70,7 +88,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </div>
             </aside>
             <div className="content">
-              <div className="mobile-top"><Brand /><SignOut /></div>
+              <div className="mobile-top"><Brand /><span className="me-chip" title={user.name}><Avatar name={user.name} /></span><SignOut /></div>
               <main>{children}</main>
             </div>
           </div>

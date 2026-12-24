@@ -6,6 +6,7 @@ import { hashPassword, requireUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { audit } from "@/lib/server/audit";
 import { ensureLoginNames } from "@/lib/server/login-names";
+import { clearTries, LOCK_MINUTES } from "@/lib/server/sign-in-limit";
 import { normaliseLoginName } from "@/lib/domain/login-name";
 import { addDays, dateOnly, istDateString } from "@/lib/domain/time";
 import { parseEmployeeList } from "@/lib/domain/employee-import";
@@ -170,7 +171,19 @@ export default async function EmployeesPage({ searchParams }: {
     });
     await audit(u.id, password ? "reset-password" : "update-login", "Employee", id, loginName ? { loginName } : undefined);
     revalidatePath("/admin/employees");
+    if (password) await clearTries(id); // a new password also unlocks the login
     redirect(`/admin/employees?msg=login-saved&who=${encodeURIComponent(`${emp.name} (${emp.loginName})`)}#login`);
+  }
+
+  async function unlock(form: FormData) {
+    "use server";
+    const u = await requireUser(["ADMIN"]);
+    const id = Number(form.get("id"));
+    const e = await prisma.employee.findUniqueOrThrow({ where: { id } });
+    await clearTries(id);
+    await audit(u.id, "unlock-login", "Employee", id);
+    revalidatePath("/admin/employees");
+    redirect(`/admin/employees?msg=unlocked&who=${encodeURIComponent(e.name)}`);
   }
 
   async function toggleActive(form: FormData) {
@@ -212,6 +225,9 @@ export default async function EmployeesPage({ searchParams }: {
     redirect("/admin/employees?msg=updated#terms");
   }
 
+  const now = new Date();
+  const isLocked = (e: { active: boolean; lockedUntil: Date | null }) => e.active && e.lockedUntil !== null && e.lockedUntil > now;
+
   return (
     <>
       <PageHead title="Employees" sub={`${employees.filter((e) => e.active).length} active · ${employees.length} in total`}>
@@ -227,6 +243,7 @@ export default async function EmployeesPage({ searchParams }: {
           {login && ` Their login name is still "${login}"; change it under Login name and password below if needed.`}
         </Alert>
       )}
+      {msg === "unlocked" && <Alert>{who} can sign in again.</Alert>}
       {msg === "edited-none" && <Alert kind="info">Nothing was changed for {who}.</Alert>}
 
       <p className="sub">To correct someone&apos;s name, joining date or other details, press <strong>Edit</strong> on their row.</p>
@@ -240,7 +257,13 @@ export default async function EmployeesPage({ searchParams }: {
               .map((e) => (
               <tr key={e.id} className={e.active ? undefined : "off"}>
                 <td><a href={`/admin/employees/${e.id}`} className="plain-link"><Person name={e.name} sub={`${e.code}${e.loginName ? ` · login: ${e.loginName}` : ""}`} /></a></td>
-                <td><span className={`badge plain r-${e.role}`}>{ROLE_LABEL[e.role]}</span>{e.active && e.mustChangePassword && <> <span className="badge s-MISSED_PUNCH" title="Has not chosen their own password yet">Not signed in yet</span></>}</td>
+                <td><span className={`badge plain r-${e.role}`}>{ROLE_LABEL[e.role]}</span>{e.active && e.mustChangePassword && <> <span className="badge s-MISSED_PUNCH" title="Has not chosen their own password yet">Not signed in yet</span></>}{isLocked(e) && (
+                  <form action={unlock} style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6 }}>
+                    <input type="hidden" name="id" value={e.id} />
+                    <span className="badge s-ABSENT" title={`Too many wrong passwords. Opens by itself after ${LOCK_MINUTES} minutes.`}>Login locked</span>
+                    <button className="small secondary">Unlock</button>
+                  </form>
+                )}</td>
                 <td>{e.department?.name ?? "–"}</td><td>{e.shift.name}</td>
                 <td>{e.manager?.name ?? "–"}</td><td>{e.deviceUserId ?? <span className="badge s-ABSENT">Not linked</span>}</td><td>{fmtDayYear(e.joinDate)}</td>
                 <td className="num row-actions"><a href={`/admin/employees/${e.id}`} className="btn secondary small"><Icon name="pencil" />Edit</a><form action={toggleActive}><input type="hidden" name="id" value={e.id} /><button className={`small ${e.active ? "danger" : "secondary"}`}>{e.active ? "Deactivate" : "Activate"}</button></form></td>

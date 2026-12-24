@@ -81,6 +81,9 @@ model Employee {
   passwordHash    String
   /// True after an HR admin sets or resets the password: the employee picks their own at next sign-in
   mustChangePassword Boolean  @default(true)
+  /// Wrong passwords in a row, and until when sign-in is locked (see sign-in-limit.ts)
+  failedLogins    Int         @default(0)
+  lockedUntil     DateTime?
   joinDate        DateTime    @db.Date
   /// Probation length from joinDate; the Director can extend it
   probationMonths Int         @default(6)

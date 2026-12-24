@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { login } from "@/lib/server/auth";
+import { LOCK_MINUTES } from "@/lib/server/sign-in-limit";
 import { Icon } from "@/components/Icon";
 import { Alert } from "@/components/ui";
 import { Logo } from "@/components/Logo";
@@ -9,8 +10,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { error } = await searchParams;
   async function doLogin(form: FormData) {
     "use server";
-    const ok = await login(String(form.get("code") ?? "").trim(), String(form.get("password") ?? ""));
-    redirect(ok ? "/" : "/login?error=1");
+    const result = await login(String(form.get("code") ?? "").trim(), String(form.get("password") ?? ""));
+    redirect(result === "ok" ? "/" : `/login?error=${result}`);
   }
   return (
     <div className="auth">
@@ -32,7 +33,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <div className="brand"><Logo height={30} /><span>HRM</span></div>
           <h2>Welcome back</h2>
           <p className="muted" style={{ marginBottom: 22 }}>Sign in with your first name.</p>
-          {error && <Alert kind="error">Wrong name or password. Please try again.</Alert>}
+          {error === "locked" && <Alert kind="error">Too many wrong passwords, so this login is locked. Wait {LOCK_MINUTES} minutes, or ask your HR admin to unlock it.</Alert>}
+          {error && error !== "locked" && <Alert kind="error">Wrong name or password. Please try again.</Alert>}
           <form action={doLogin} className="stack">
             <label>Login name<input name="code" placeholder="Your first name, e.g. rahul" autoCapitalize="none" autoCorrect="off" spellCheck={false} required autoComplete="username" autoFocus /></label>
             <label>Password<input name="password" type="password" required autoComplete="current-password" /></label>

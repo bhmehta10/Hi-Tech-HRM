@@ -7,6 +7,8 @@ import { createHash } from "node:crypto";
 import { cache } from "react";
 import { prisma } from "./db";
 import { ensureLoginNames } from "./login-names";
+import { audit } from "./audit";
+import { clearTries, countTry } from "./sign-in-limit";
 import { normaliseLoginName } from "@/lib/domain/login-name";
 import type { Role } from "@prisma/client";
 
@@ -54,10 +56,13 @@ async function startSession(emp: { id: number; name: string; role: Role; mustCha
   });
 }
 
-/** Signs in with a login name (first name), employee code or email, ignoring capital letters. */
-export async function login(typed: string, password: string): Promise<boolean> {
+export type LoginResult = "ok" | "wrong" | "locked";
+
+/** Signs in with a login name (first name), employee code or email, ignoring capital letters.
+ *  Too many wrong passwords in a row lock the login for a while; people already signed in stay signed in. */
+export async function login(typed: string, password: string): Promise<LoginResult> {
   const id = typed.trim();
-  if (!id) return false;
+  if (!id) return "wrong";
   await ensureLoginNames();
   const loginName = normaliseLoginName(id);
   const emp = await prisma.employee.findFirst({
@@ -70,9 +75,17 @@ export async function login(typed: string, password: string): Promise<boolean> {
       ],
     },
   });
-  if (!emp || !(await bcrypt.compare(password, emp.passwordHash))) return false;
+  if (!emp) return "wrong";
+  const attempt = await countTry(emp.id);
+  if (attempt === "locked") return "locked";
+  if (!(await bcrypt.compare(password, emp.passwordHash))) {
+    if (attempt === "go") return "wrong";
+    await audit(null, "login-locked", "Employee", emp.id);
+    return "locked";
+  }
+  await clearTries(emp.id);
   await startSession(emp);
-  return true;
+  return "ok";
 }
 
 export type ChangePasswordResult = "ok" | "wrong" | "short" | "mismatch" | "same";

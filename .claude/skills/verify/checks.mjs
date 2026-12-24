@@ -138,6 +138,48 @@ for (const [page, login, temp, own] of [[ravi, "ravi", "Temp-Ravi-1", "Dummy-Rav
   });
 }
 
+console.log("\nSign-in limit");
+const wrongTry = async (page, login) => { await signIn(page, login, "not-the-password"); return new URL(page.url()).searchParams.get("error"); };
+const visitor = await person();
+await check("four wrong passwords, then the right one, still works and clears the count", async () => {
+  for (let round = 0; round < 2; round++) {
+    for (let i = 0; i < 4; i++) must((await wrongTry(visitor, "meena")) === "wrong", `Locked too early, on try ${i + 1}`);
+    await signIn(visitor, "meena", "Dummy-Meena-22");
+    must(at(visitor) === "/", "The right password was refused after four wrong ones");
+    await visitor.context().clearCookies();
+  }
+});
+await check("the fifth wrong password locks the login, even for the right password", async () => {
+  // Capital letters, or the employee code instead of the name, must not give extra tries.
+  for (const name of ["ravi", "RAVI", "V001", "v001"]) must((await wrongTry(visitor, name)) === "wrong", `Locked too early, at ${name}`);
+  must((await wrongTry(visitor, "ravi")) === "locked", "Not locked after five wrong passwords");
+  await sees(visitor, "this login is locked");
+  await visitor.screenshot({ path: `${TMP}/shots/locked.png` });
+  await signIn(visitor, "ravi", "Dummy-Ravi-22");
+  must(at(visitor) === "/login", "The right password got in while locked");
+});
+await check("a lock does not sign out the person or affect anyone else", async () => {
+  await open(ravi, "/leave");
+  must(at(ravi) === "/leave", `Ravi was sent to ${at(ravi)}`);
+  await signIn(visitor, "meena", "Dummy-Meena-22");
+  must(at(visitor) === "/", "Meena cannot sign in while Ravi is locked");
+  await visitor.context().clearCookies();
+});
+await check("HR sees the locked login and can unlock it", async () => {
+  await open(hr, "/admin/employees");
+  const row = hr.locator("tbody tr", { hasText: "Ravi Dummy" });
+  must((await row.innerText()).includes("Login locked"), "The Employees page does not show the lock");
+  const unlock = row.getByRole("button", { name: "Unlock" }), box = await unlock.boundingBox();
+  must(box.x + box.width <= 1280, "The Unlock button is off the right edge of the screen");
+  await hr.waitForTimeout(500); // let the page finish fading in
+  await hr.screenshot({ path: `${TMP}/shots/employees-locked.png` });
+  await send(hr, row.locator("form", { has: hr.getByRole("button", { name: "Unlock" }) }), {});
+  await sees(hr, "Ravi Dummy can sign in again.");
+  await signIn(visitor, "ravi", "Dummy-Ravi-22");
+  must(at(visitor) === "/", "Still locked after HR unlocked it");
+  await visitor.context().clearCookies();
+});
+
 console.log("\nFingerprint machine and attendance");
 const punch = (serial, lines) => fetch(`${URL_}/iclock/cdata?SN=${serial}&table=ATTLOG&Stamp=1`, { method: "POST", body: lines.join("\n") + "\n" });
 await check("an unknown machine is refused", async () => {

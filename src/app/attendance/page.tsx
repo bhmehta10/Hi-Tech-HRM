@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/server/auth";
 import { prisma } from "@/lib/server/db";
 import { addDays, dateOnly, istDateString, istDateTime, monthDates, todayIst } from "@/lib/domain/time";
-import { REGULARISE_PER_MONTH, REGULARISE_WITHIN_WORKING_DAYS, workingDaysBetween } from "@/lib/domain/leave-policy";
+import Link from "next/link";
+import { REGULARISE_PER_MONTH } from "@/lib/domain/leave-policy";
+import { withinCorrectionTime } from "@/lib/domain/attendance-report";
 import { isMonthLocked } from "@/lib/server/attendance-service";
 import { liveStatus, StatusBadge } from "@/components/StatusBadge";
 import { fmtDay, fmtHours, fmtMonth, fmtTime, isMonth, thisMonth } from "@/components/format";
@@ -14,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AttendancePage({
   searchParams,
-}: { searchParams: Promise<{ month?: string; emp?: string; msg?: string }> }) {
+}: { searchParams: Promise<{ month?: string; emp?: string; msg?: string; date?: string }> }) {
   const user = await requireUser();
   const sp = await searchParams;
   const month = isMonth(sp.month) ? sp.month : thisMonth();
@@ -50,10 +52,11 @@ export default async function AttendancePage({
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(inTime) || !/^\d{2}:\d{2}$/.test(outTime) || !reason)
       redirect("/attendance?msg=invalid");
     if (await isMonthLocked(date)) redirect("/attendance?msg=locked");
-    // Policy: within 3 working days of the date, at most 3 corrections a month.
+    // Policy: within 3 working days of the date, at most 3 corrections a month. Last month also stays
+    // open until the 3rd, while people check their monthly report.
     const today = todayIst();
     const holidays = await prisma.holiday.findMany({ where: { date: { gt: dateOnly(date), lte: dateOnly(today) } } });
-    if (date > today || workingDaysBetween(date, today, new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)))) > REGULARISE_WITHIN_WORKING_DAYS)
+    if (date > today || !withinCorrectionTime(date, today, new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)))))
       redirect("/attendance?msg=late");
     const ms = monthDates(date.slice(0, 7));
     const used = await prisma.regularisation.count({
@@ -63,7 +66,7 @@ export default async function AttendancePage({
     const reg = await prisma.regularisation.create({ data: { employeeId: u.id, date: dateOnly(date), inTime, outTime, reason } });
     await notifyRequest("punch", reg.id);
     revalidatePath("/attendance");
-    redirect("/attendance?msg=sent");
+    redirect(`/attendance?msg=sent&month=${date.slice(0, 7)}#fix`);
   }
 
   const todayStr = todayIst();
@@ -89,6 +92,7 @@ export default async function AttendancePage({
             </label>
           )}
           <button type="submit" className="secondary">Show</button>
+          {employeeId === user.id && month < thisMonth() && <Link href={`/attendance/report?month=${month}`} className="btn secondary">Monthly report</Link>}
         </form>
       </PageHead>
 
@@ -135,16 +139,16 @@ export default async function AttendancePage({
         {days.length === 0 && <Empty icon="clock">No attendance for this month yet.</Empty>}
       </div>
 
-      <div className="card">
+      <div className="card" id="fix">
         <CardHead icon="refresh" title="Fix a missed or wrong punch" />
-        <p className="sub">Forgot to punch, or the time is wrong? Send the correct times for approval within 3 working days. Up to 3 corrections a month.</p>
+        <p className="sub">Forgot to punch, or the time is wrong? Send the correct times for approval within 3 working days. Last month stays open until the 3rd. Up to 3 corrections a month.</p>
         {sp.msg === "sent" && <Alert>Request sent for approval.</Alert>}
-        {sp.msg === "late" && <Alert kind="error">Corrections must be sent within 3 working days of the date.</Alert>}
+        {sp.msg === "late" && <Alert kind="error">Corrections must be sent within 3 working days of the date, or by the 3rd for last month.</Alert>}
         {sp.msg === "limit" && <Alert kind="error">You have used all 3 corrections for that month.</Alert>}
         {sp.msg === "invalid" && <Alert kind="error">Please fill in every field.</Alert>}
         {sp.msg === "locked" && <Alert kind="error">That month is locked for payroll. Please ask HR.</Alert>}
         <form action={regularise} className="fields">
-          <label>Date<input type="date" name="date" required /></label>
+          <label>Date<input type="date" name="date" defaultValue={/^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "") ? sp.date : undefined} required /></label>
           <label>In time<input type="time" name="inTime" required /></label>
           <label>Out time<input type="time" name="outTime" required /></label>
           <label>Reason<input name="reason" placeholder="e.g. Forgot to punch out" required /></label>

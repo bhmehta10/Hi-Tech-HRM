@@ -11,7 +11,7 @@ export type RequestKind = "leave" | "punch" | "compoff";
 
 const KIND_LABEL: Record<RequestKind, string> = { leave: "Leave request", punch: "Punch correction", compoff: "Comp-off claim" };
 
-async function enabled() {
+export async function enabled() {
   const p = await companyProfile();
   return mailConfigured(p) && p.alertsOn ? p : null;
 }
@@ -25,7 +25,7 @@ async function approverEmails(employeeId: number) {
   return [...new Set(list)];
 }
 
-function sign(name: string) {
+export function sign(name: string) {
   return `\n\n— ${name} HRM\n${portalUrl()}`;
 }
 

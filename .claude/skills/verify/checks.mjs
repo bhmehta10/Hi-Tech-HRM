@@ -209,6 +209,34 @@ await check("sending the same punches again changes nothing", async () => {
   must((await ravi.locator(".tile", { hasText: "Present" }).locator(".stat").first().innerText()) === String(workdays.length), "Present days changed");
 });
 
+console.log("\nMonthly attendance report");
+const reportPath = `/attendance/report?month=${month}`;
+await check("each person's report points out their own absent day, and nobody else's", async () => {
+  await open(meena, reportPath);
+  const own = await meena.locator("main").innerText();
+  must(own.includes("Please look at 1 day") && own.includes("Absent, counts as unpaid"), "Meena's absent day is not pointed out");
+  await meena.screenshot({ path: `${TMP}/shots/report.png`, fullPage: true });
+  for (const id of [1, 2, 3, 4]) {
+    await open(ravi, `${reportPath}&emp=${id}`);
+    must((await ravi.locator("main").innerText()).includes("Nothing to look at"), `Ravi sees another person's report with ?emp=${id}`);
+  }
+});
+await check("last month can be answered and corrected only from the 1st to the 3rd", async () => {
+  await open(ravi, reportPath);
+  const button = ravi.getByRole("button", { name: "My attendance is right" });
+  if (today.getUTCDate() > 3) {
+    must((await button.count()) === 0, "The report can still be answered after the 3rd");
+    await open(ravi, `/attendance?month=${month}`);
+    await send(ravi, card(ravi, "Fix a missed or wrong punch").locator("form"), { date: workdays[0], inTime: "09:30", outTime: "18:30", reason: "Dummy" });
+    await sees(ravi, "Corrections must be sent within");
+  } else {
+    await send(ravi, ravi.locator("form", { has: button }), {});
+    await sees(ravi, "You said this month is right.");
+    await open(hr, `/admin/reports?month=${month}`);
+    await sees(hr, "Says it is right");
+  }
+});
+
 console.log("\nLeave");
 const balance = async (page) => { await page.goto("/leave"); return page.locator(".tile", { hasText: "Paid leave" }).locator(".stat").innerText(); };
 const applyForm = () => card(ravi, "Apply for leave").locator("form");
@@ -309,7 +337,7 @@ await check("an employee cannot open any HR page or download", async () => {
 console.log("\nPhone (390 px wide)");
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 for (const [who, login, password, paths] of [
-  ["employee", "ravi", "Dummy-Ravi-22", ["/", "/attendance", "/leave", "/salary", `/salary/${month}`, "/visits", "/password"]],
+  ["employee", "ravi", "Dummy-Ravi-22", ["/", "/attendance", "/attendance/report", "/leave", "/salary", `/salary/${month}`, "/visits", "/password"]],
   ["HR", "ADMIN", ADMIN, ["/", "/approvals", "/admin/employees", "/admin/reports", "/admin/payroll", "/admin/email", "/admin/setup", "/admin/phone-punch"]],
 ]) {
   await check(`every ${who} page opens and fits the screen`, async () => {

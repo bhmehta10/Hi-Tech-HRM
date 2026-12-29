@@ -174,6 +174,8 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
         </form>
       </PageHead>
 
+      <p><a href={`/admin/payroll/payment?month=${month}`}>Salary payment for Tally: bank details, ledger names and payment file</a></p>
+
       {note && <Alert kind={note.kind}>{note.text}</Alert>}
 
       <div className="cols">
@@ -224,7 +226,8 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
         <span className="spacer" />
         <form action={calculate}><input type="hidden" name="month" value={month} /><button className="secondary" disabled={published}><Icon name="refresh" />{run ? "Work out again" : "Work out salary"}</button></form>
         {run && <form action={togglePublish}><input type="hidden" name="month" value={month} /><button className="secondary"><Icon name={published ? "lock" : "check"} />{published ? "Take slips back" : "Publish slips"}</button></form>}
-        {run && <a href={`/api/export/salary?month=${month}`} className="btn"><Icon name="download" />Salary register for Tally</a>}
+        {run && <a href={`/api/export/salary?month=${month}`} className="btn secondary"><Icon name="download" />Salary register for Tally</a>}
+        {published && <a href={`/admin/payroll/payment?month=${month}`} className="btn"><Icon name="rupee" />Pay through Tally</a>}
       </div>
 
       {slips.length > 0 && (

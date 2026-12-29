@@ -4,6 +4,8 @@ import { prisma } from "./db";
 import { companyProfile } from "./company";
 import { emailBackup } from "./backup";
 import { sendMorningSummary } from "./notify";
+import { runMonthlyReports } from "./attendance-report";
+import { REPORT_AT } from "../domain/attendance-report";
 
 export const MORNING_SUMMARY_AT = "10:45";
 export const BACKUP_AT = "01:00";
@@ -13,5 +15,6 @@ export async function runDailyJobs(today: string, nowTime: string) {
   if (nowTime >= MORNING_SUMMARY_AT && p.lastDigestOn !== today) {
     if (await sendMorningSummary(today)) await prisma.companyProfile.update({ where: { id: 1 }, data: { lastDigestOn: today } });
   }
+  if (nowTime >= REPORT_AT) await runMonthlyReports(today);
   if (nowTime >= BACKUP_AT) await emailBackup(today);
 }

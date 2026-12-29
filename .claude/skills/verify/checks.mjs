@@ -1,6 +1,6 @@
 // Uses the HRM the way HR and staff do, on dummy data only. Run through verify.sh.
 import { createRequire } from "node:module";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const URL_ = process.env.VERIFY_URL, TMP = process.env.VERIFY_TMP;
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(URL_ ?? "")) throw new Error("Only runs against the local throwaway app. Use verify.sh.");
@@ -314,6 +314,64 @@ await check("each employee sees their own slip with the right pay", async () => 
   await ravi.screenshot({ path: `${TMP}/shots/slip.png`, fullPage: true });
 });
 
+console.log("\nSalary payment file for Tally");
+const payment = `/admin/payroll/payment?month=${month}`;
+const PAY_DATE = iso(today);
+const download = async (form) => {
+  const [d] = await Promise.all([hr.waitForEvent("download"), form.locator("button").click()]);
+  return { name: d.suggestedFilename(), xml: readFileSync(await d.path(), "utf8") };
+};
+await check("the file waits for the bank ledger name, and wrong bank details are refused", async () => {
+  await open(hr, payment);
+  must(await hr.locator("#pay-file button").isDisabled(), "Could download without a bank ledger name");
+  await send(hr, hr.locator("#tally-names"), { bankLedger: "Dummy Bank & Co" });
+  await sees(hr, "Tally names saved.");
+  await hr.getByLabel("Bank account of Ravi Dummy").fill("1.23457E+11");
+  await send(hr, hr.locator("#people"), {});
+  await sees(hr, "Some bank details were not saved");
+});
+await check("HR can save bank details and a Tally ledger name", async () => {
+  await open(hr, payment);
+  await hr.getByLabel("Bank account of Ravi Dummy").fill("0000 0000 0001");
+  await hr.getByLabel("IFSC of Ravi Dummy").fill("icic0000000");
+  await hr.getByLabel("Tally ledger for Meena Dummy").fill("Meena D (Staff)");
+  await send(hr, hr.locator("#people"), {});
+  await sees(hr, "Ledger names and bank details saved.");
+  must((await hr.getByLabel("Bank account of Ravi Dummy").inputValue()) === "000000000001", "Account number was not tidied and saved");
+  await sees(hr, "No bank account or IFSC here for Meena Dummy");
+  const box = await hr.locator("#people td.num").first().boundingBox();
+  must(box.x + box.width <= 1280, "The Net pay column is off the right edge of the screen");
+  await hr.waitForTimeout(500);
+  await hr.screenshot({ path: `${TMP}/shots/tally-payment.png`, fullPage: true });
+});
+await check("the test file has one Rs 1 payment and does not count as the month's file", async () => {
+  await hr.locator('#test-file [name="test"]').selectOption(await optionValue(hr.locator('#test-file [name="test"]'), /Ravi Dummy/));
+  const { name, xml } = await download(hr.locator("#test-file"));
+  must(name.includes("TEST") && (xml.match(/<VOUCHER /g) ?? []).length === 1 && xml.includes("<AMOUNT>-1.00</AMOUNT>"), `Unexpected test file ${name}`);
+  await open(hr, payment);
+  must((await hr.getByText("Already downloaded").count()) === 0, "The test counted as the real file");
+});
+await check("the payment file has everyone's net pay, ledger and bank details", async () => {
+  const { xml } = await download(hr.locator("#pay-file"));
+  for (const [ledger, days] of [["Ravi Dummy", daysInMonth], ["Meena D (Staff)", daysInMonth - 1]]) {
+    const v = xml.split("<VOUCHER ").find((x) => x.includes(`<LEDGERNAME>${ledger}</LEDGERNAME>`));
+    must(v?.includes(`<AMOUNT>-${expectedNet(days)}.00</AMOUNT>`), `${ledger} is not paid ${expectedNet(days)}`);
+    must(v.includes("<LEDGERNAME>Dummy Bank &amp; Co</LEDGERNAME>") && v.includes(`<DATE>${PAY_DATE.replace(/-/g, "")}</DATE>`), `${ledger}: wrong bank ledger or date`);
+  }
+  must(xml.includes("<ACCOUNTNUMBER>000000000001</ACCOUNTNUMBER>") && xml.includes("<IFSCODE>ICIC0000000</IFSCODE>"), "Bank details missing");
+});
+await check("a second download of the same month must be confirmed", async () => {
+  const r = await hr.request.post("/api/export/salary-payment", { form: { month, date: PAY_DATE }, maxRedirects: 0 });
+  must(r.status() === 303 && r.headers().location.endsWith("msg=again"), `Second download answered ${r.status()}`);
+  await open(hr, payment); await sees(hr, "Already downloaded on");
+  await hr.locator('#pay-file [name="again"]').check();
+  must((await download(hr.locator("#pay-file"))).xml.includes("<VOUCHER "), "Confirmed download has no entries");
+});
+await check("an employee cannot get the payment file", async () => {
+  const r = await meena.request.post("/api/export/salary-payment", { form: { month, date: PAY_DATE }, maxRedirects: 0 });
+  must(r.status() === 403, `Answered ${r.status()} to an employee`);
+});
+
 console.log("\nPrivacy");
 await check("an employee cannot open someone else's slip", async () => {
   for (const id of [1, 2, 3, 4]) {
@@ -324,7 +382,7 @@ await check("an employee cannot open someone else's slip", async () => {
   }
 });
 await check("an employee cannot open any HR page or download", async () => {
-  for (const p of ["/admin/employees", "/admin/payroll", "/admin/reports", "/admin/setup", "/admin/email", "/admin/phone-punch", "/approvals"]) {
+  for (const p of ["/admin/employees", "/admin/payroll", "/admin/payroll/payment", "/admin/reports", "/admin/setup", "/admin/email", "/admin/phone-punch", "/approvals"]) {
     await open(meena, p);
     must(at(meena) === "/", `Employee reached ${p}`);
   }
@@ -338,7 +396,7 @@ console.log("\nPhone (390 px wide)");
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 for (const [who, login, password, paths] of [
   ["employee", "ravi", "Dummy-Ravi-22", ["/", "/attendance", "/attendance/report", "/leave", "/salary", `/salary/${month}`, "/visits", "/password"]],
-  ["HR", "ADMIN", ADMIN, ["/", "/approvals", "/admin/employees", "/admin/reports", "/admin/payroll", "/admin/email", "/admin/setup", "/admin/phone-punch"]],
+  ["HR", "ADMIN", ADMIN, ["/", "/approvals", "/admin/employees", "/admin/reports", "/admin/payroll", "/admin/payroll/payment", "/admin/email", "/admin/setup", "/admin/phone-punch"]],
 ]) {
   await check(`every ${who} page opens and fits the screen`, async () => {
     const page = await person(phone);

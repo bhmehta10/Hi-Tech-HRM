@@ -84,6 +84,15 @@ paid and unpaid leave, late marks and OT hours. Lock the month first so the numb
 changing. Paid days use a calendar-day basis: present, paid leave, weekly offs and holidays
 count 1, a half day 0.5, and absent, leave without pay and uncorrected missed punches 0.
 
+## Paying salaries through Tally
+
+**Salary → Pay through Tally** gives an XML file with one payment entry per employee, once the month's slips are
+published. Import it in TallyPrime (Alt+O > Transactions), then send the entries from Tally's e-Payments report. The HRM
+never moves money. The page also keeps the Tally ledger names and bank details, and makes a Rs 1 test file for one person.
+
+Each entry has a fixed ID per month and person, and the HRM asks before giving out a month's file twice, so a second import
+doesn't pay people twice. The format is in `src/lib/domain/tally-payment.ts`.
+
 ## Development
 
 ```bash

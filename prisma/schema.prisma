@@ -101,6 +101,8 @@ model Employee {
   esiNumber       String?
   bankAccount     String?
   bankIfsc        String?
+  /// Name of this person's ledger in Tally, when it differs from their name here
+  tallyLedger     String?
   departmentId    Int?
   department      Department? @relation(fields: [departmentId], references: [id])
   shiftId         Int
@@ -382,6 +384,9 @@ model PayrollRun {
   calculatedBy Int
   publishedAt  DateTime?
   publishedBy  Int?
+  /// When the salary payment file for Tally was last downloaded, to stop a second import paying twice
+  paymentFileAt DateTime?
+  paymentFileBy Int?
   payslips     Payslip[]
 }
 
@@ -444,6 +449,13 @@ model CompanyProfile {
   lastBackupNote String?
   /// "YYYY-MM" last worked out afresh for the monthly attendance report
   lastReportMonth String?
+  /// Salary payment file for Tally: the bank ledger salaries are paid from, exactly as named in Tally
+  tallyBankLedger   String?
+  /// One ledger all salaries are paid against (e.g. "Salary Payable"); empty = each person's own ledger
+  tallySalaryLedger String?
+  tallyVoucherType  String  @default("Payment")
+  /// NEFT, IMPS or RTGS; empty = Tally picks by its own bank ledger setting
+  tallyTransferMode String?
   updatedAt      DateTime @updatedAt
 }
 

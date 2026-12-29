@@ -72,6 +72,7 @@ switching off password sign-in for SMTP; any other provider can use plain SMTP. 
 
 - new leave, punch correction and comp-off requests to HR admins and the person's manager, and decisions back to the person;
 - a morning summary at 10:45 IST on working days (not in yet, came late, on leave, yesterday's missed punches, waiting approvals, device offline), and a reminder to each person with a missed punch;
+- on the 1st at 09:00 IST, each person's own attendance report for last month (missed punches, late marks, half days and absences first), and on the 3rd a reminder to anyone who has neither confirmed it nor sent a correction. Last month's corrections stay open until the 3rd. The same report is in the portal (Home, Attendance > Monthly report), and Reports shows who has answered. Dates are in `src/lib/domain/attendance-report.ts`;
 - a gzipped `pg_dump` of the database every night after 1 AM IST (restore with `gunzip -c file | psql`). "Download backup" gives the same file on demand.
 
 People get emails only if their employee record has an email address (Employees > "Change email, shift, department or probation").

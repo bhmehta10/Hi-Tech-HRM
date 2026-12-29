@@ -123,6 +123,7 @@ model Employee {
   payslips          Payslip[]
   customerVisits    CustomerVisit[]    @relation("VisitApplicant")
   visitApprovals    CustomerVisit[]    @relation("VisitApprover")
+  attendanceReports AttendanceReport[]
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 }
@@ -302,6 +303,20 @@ model AttendanceLock {
   lockedBy Int
 }
 
+/// One person's monthly attendance report: when it was emailed, and whether they said it is right.
+/// The report itself is always worked out live from AttendanceDay.
+model AttendanceReport {
+  id          Int       @id @default(autoincrement())
+  employeeId  Int
+  employee    Employee  @relation(fields: [employeeId], references: [id])
+  month       String // "YYYY-MM"
+  emailedAt   DateTime?
+  remindedAt  DateTime?
+  confirmedAt DateTime?
+
+  @@unique([employeeId, month])
+}
+
 model EmployeeDocument {
   id         Int       @id @default(autoincrement())
   employeeId Int
@@ -427,6 +442,8 @@ model CompanyProfile {
   lastDigestOn   String?
   lastBackupOn   String?
   lastBackupNote String?
+  /// "YYYY-MM" last worked out afresh for the monthly attendance report
+  lastReportMonth String?
   updatedAt      DateTime @updatedAt
 }
 

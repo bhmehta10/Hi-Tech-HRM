@@ -4,12 +4,13 @@ import { prisma } from "@/lib/server/db";
 import { leaveBalances } from "@/lib/server/leave-service";
 import { dateOnly, todayIst } from "@/lib/domain/time";
 import { liveStatus, statusLabel, statusTone } from "@/components/StatusBadge";
-import { fmtHours, fmtLong, fmtStamp, fmtTime } from "@/components/format";
-import { CardHead, PageHead, Person } from "@/components/ui";
+import { fmtDay, fmtHours, fmtLong, fmtMonth, fmtStamp, fmtTime } from "@/components/format";
+import { Alert, CardHead, PageHead, Person } from "@/components/ui";
 import { minutesLate } from "@/lib/domain/late";
 import { PhonePunch } from "@/components/PhonePunch";
 import { todaysPhonePunches } from "@/lib/server/location-punch";
 import { istDateTime } from "@/lib/domain/time";
+import { reportBanner } from "@/lib/server/attendance-report";
 import { InstallApp } from "@/components/InstallApp";
 
 const ORDER: Record<string, number> = { NOT_IN_YET: 0, AT_WORK: 1, PRESENT: 2, HALF_DAY: 3, LEAVE: 4, WEEKLY_OFF: 5, HOLIDAY: 6 };
@@ -55,6 +56,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
     if (user.role === "ADMIN") devices = await prisma.device.findMany({ orderBy: { serial: "asc" } });
   }
 
+  const report = await reportBanner(user.id, today);
   const hour = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }));
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   // A used-up probation balance means nothing to confirmed staff, so it is left off.
@@ -64,6 +66,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
     <>
       <PageHead title={`${greeting}, ${user.name.split(" ")[0]}`} sub={fmtLong(today)} />
       <InstallApp />
+      {report && (
+        <Alert kind={report.open ? "warn" : "info"}>
+          Please check your {fmtMonth(report.month)} attendance by {fmtDay(report.deadline)}
+          {report.open ? `: ${report.open} day${report.open === 1 ? "" : "s"} to look at` : ""}. <Link href={`/attendance/report?month=${report.month}`}>Open my report</Link>
+        </Alert>
+      )}
 
       <div className="card hero">
         <h2>Your day</h2>

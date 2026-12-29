@@ -8,6 +8,7 @@ import { companyProfile } from "@/lib/server/company";
 import { mailConfigured, portalUrl, senderOf, sendMail } from "@/lib/server/mail";
 import { backupRecipient, emailBackup } from "@/lib/server/backup";
 import { BACKUP_AT, MORNING_SUMMARY_AT } from "@/lib/server/daily-jobs";
+import { CORRECTIONS_UNTIL_DAY, REPORT_AT } from "@/lib/domain/attendance-report";
 import { todayIst } from "@/lib/domain/time";
 import { Alert, CardHead, PageHead } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -104,6 +105,7 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
           <li><b>Decision:</b> the person who asked hears when it is approved or rejected.</li>
           <li><b>Morning summary at {MORNING_SUMMARY_AT}</b> on working days, to HR admins: who is not in yet, who came late, who is on leave, yesterday&apos;s missed punches, waiting approvals, and whether the fingerprint machine is offline.</li>
           <li><b>Missed punch reminder:</b> each person with a missed punch the day before gets their own email asking them to correct it.</li>
+          <li><b>Monthly attendance report</b> on the 1st at {REPORT_AT}: each person gets their own last month, with missed punches, late marks, half days and absences on top. Anyone who has not answered gets a reminder on the {CORRECTIONS_UNTIL_DAY}rd.</li>
           <li><b>Backup</b> of the whole HRM every night after {BACKUP_AT}.</li>
         </ul>
         {adminsWithout.length > 0 && (

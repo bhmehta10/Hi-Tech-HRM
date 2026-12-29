@@ -562,3 +562,6 @@ button, .btn, a.tile-link, .more-sheet a { transition: transform .12s ease, back
 @media (prefers-reduced-motion: reduce) {
   .screen, html.launching .launch-logo, html.launching .launch-tag, .sk { animation: none; }
 }
+
+/* ---------- Monthly attendance report ---------- */
+.checklist li.report-day { flex-wrap: wrap; align-items: center; margin-bottom: 4px; }

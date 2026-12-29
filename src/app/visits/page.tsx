@@ -18,7 +18,7 @@ const MESSAGES: Record<string, { text: string; ok?: boolean }> = {
   removed: { text: "Visit removed. Attendance for that day has been worked out again.", ok: true },
   invalid: { text: "Please fill in the date, customer and purpose." },
   times: { text: "For part of a day, give a From time earlier than the To time." },
-  late: { text: "A past visit must be recorded within 3 working days. Please ask HR to enter it." },
+  late: { text: "A past visit must be recorded within 3 working days, or by the 3rd for last month. Please ask HR to enter it." },
   ahead: { text: `Visits can be entered at most ${VISIT_DAYS_AHEAD} days ahead.` },
   locked: { text: "That month is locked for payroll. Please ask HR." },
   leave: { text: "There is already leave on that date. Cancel the leave first if you were on a visit instead." },
@@ -127,7 +127,7 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
         <p className="sub">
           {isAdmin
             ? "Visits you enter here are approved straight away and the day's attendance is updated."
-            : "Record it before you go, or within 3 working days after. The Director approves it like a leave request. If you were in the office for part of the day, punch as usual and give only the hours you were out."}
+            : "Record it before you go, or within 3 working days after (last month stays open until the 3rd). The Director approves it like a leave request. If you were in the office for part of the day, punch as usual and give only the hours you were out."}
         </p>
         {m && <Alert kind={m.ok ? undefined : "error"}>{m.text}</Alert>}
         <form action={record} className="fields">

@@ -5,11 +5,12 @@ import { prisma } from "@/lib/server/db";
 import { processMonth } from "@/lib/server/attendance-service";
 import { monthSummaries } from "@/lib/server/payroll-service";
 import { structuresFor } from "@/lib/server/salary-service";
+import { reportAnswers } from "@/lib/server/attendance-report";
 import { missedPunchesInMonth, remindMissedPunches } from "@/lib/server/notify";
-import { dateOnly, monthDates } from "@/lib/domain/time";
+import { dateOnly, monthDates, todayIst } from "@/lib/domain/time";
 import { audit } from "@/lib/server/audit";
 import { fmtDate, fmtDayYear, fmtMonth, isMonth, thisMonth } from "@/components/format";
-import { Alert, Empty, PageHead, Person } from "@/components/ui";
+import { Alert, CardHead, Empty, PageHead, Person } from "@/components/ui";
 import { Icon } from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +52,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     monthSummaries(month),
     prisma.attendanceLock.findUnique({ where: { month } }),
   ]);
+  const answers = await reportAnswers(month, todayIst());
   const checks = lock ? [] : await monthEndChecks(month);
   const open = checks.filter((c) => !c.ok);
 
@@ -166,6 +168,22 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <button className={lock || open.length ? "secondary" : undefined}><Icon name="lock" />{lock ? "Unlock month" : "Lock month"}</button>
         </form>
       </div>
+
+      {answers && (
+        <div className="card">
+          <CardHead icon="check" title="Who has checked their attendance" />
+          <p className="sub">Everyone can check their own {fmtMonth(month)} report and send corrections until {fmtDayYear(answers.deadline)}. {answers.emailOn ? "It is emailed on the 1st, with a reminder on the last day to anyone who has not answered." : "Email is not on yet, so people see it only when they open the HRM."}</p>
+          <div className="list">
+            {answers.people.map((a) => (
+              <div key={a.id}>
+                <Person name={a.name} sub={[a.open ? `${a.open} day${a.open === 1 ? "" : "s"} to look at` : "Nothing to look at", !a.hasEmail && "no email address", a.reminded && "reminded"].filter(Boolean).join(" · ")} />
+                <span className="spacer" />
+                <a href={`/attendance?emp=${a.id}&month=${month}`} className={`badge ${a.answer === "none" ? "s-PENDING" : "s-PRESENT"}`}>{a.answer === "confirmed" ? "Says it is right" : a.answer === "correction" ? "Sent a correction" : "No answer yet"}</a>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="card flush table-wrap">
         <table>

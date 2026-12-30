@@ -565,3 +565,44 @@ button, .btn, a.tile-link, .more-sheet a { transition: transform .12s ease, back
 
 /* ---------- Monthly attendance report ---------- */
 .checklist li.report-day { flex-wrap: wrap; align-items: center; margin-bottom: 4px; }
+
+/* ---------- Onboarding: papers, steps and policies ---------- */
+.progress { height: 8px; border-radius: 99px; background: var(--neutral-soft); overflow: hidden; }
+.progress > span { display: block; height: 100%; border-radius: 99px; background: var(--good); }
+.mini-progress { display: flex; align-items: center; gap: 10px; }
+.mini-progress .progress { width: 90px; }
+.tabs { margin: -6px 0 18px; }
+.list > .onb-row { flex-wrap: wrap; align-items: flex-start; scroll-margin-top: 80px; }
+.onb-row .grow, .edit-line .grow { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.onb-row b, .edit-line b { font-weight: 600; }
+.onb-row .full-row { flex: 1 0 100%; min-width: 0; }
+.onb-row details summary, .edit-line summary { cursor: pointer; }
+.file-chips { margin-top: 6px; }
+.file-chips .badge { max-width: 100%; overflow: hidden; }
+.file-chips .badge svg { width: 14px; height: 14px; flex: none; }
+.upload-form, .decide { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.upload-form input[type="file"] { flex: 1 1 200px; min-width: 0; width: auto; }
+.upload-form .error { flex: 1 0 100%; margin: 0; font-size: 13.5px; }
+.decide input { flex: 1 1 180px; width: auto; min-height: 34px; padding: 5px 10px; }
+.stack-sm { display: grid; gap: 12px; padding: 10px 0 2px; }
+.list > details.edit-line { display: block; border-bottom: 1px solid var(--line); padding: 12px 0; }
+.list > details.edit-line:last-child { border-bottom: 0; }
+.edit-line summary { display: flex; align-items: center; gap: 12px; list-style: none; }
+.edit-line summary::-webkit-details-marker { display: none; }
+.edit-line summary::before { content: "›"; color: var(--muted); font-size: 18px; line-height: 1; transition: transform .15s; }
+.edit-line[open] summary::before { transform: rotate(90deg); }
+.edit-line small { display: block; color: var(--muted); font-size: 12.5px; }
+.edit-line.off summary { opacity: .55; }
+.edit-line form { margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--panel-2); }
+.checks input[type="radio"] { width: 16px; height: 16px; min-height: 0; padding: 0; accent-color: var(--accent); }
+textarea { width: 100%; line-height: 1.55; }
+.policy-text { max-width: 720px; font-size: 15.5px; line-height: 1.65; }
+.policy-text h3 { font-size: 16.5px; margin: 22px 0 8px; }
+.policy-text ul { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 5px; }
+label.agree { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; color: var(--text); }
+label.agree input { margin-top: 3px; flex: none; }
+.signed-box { display: flex; gap: 12px; margin-top: 24px; padding: 14px 16px; border: 1px solid var(--good); border-radius: 12px; max-width: 720px; font-size: 14px; }
+.signed-box svg { width: 22px; height: 22px; flex: none; color: var(--good); }
+.signed-box small { color: var(--muted); }
+.fields .checks input { width: 16px; flex: none; }
+.checks label { white-space: nowrap; }

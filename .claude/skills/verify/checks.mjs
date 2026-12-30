@@ -372,6 +372,146 @@ await check("an employee cannot get the payment file", async () => {
   must(r.status() === 403, `Answered ${r.status()} to an employee`);
 });
 
+console.log("\nOnboarding, documents and policies");
+const pdf = (text) => ({ name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4\n% ${text}\n%%EOF`) });
+const png = { name: "photo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") };
+const line = (page, title) => page.locator(".onb-row", { has: page.locator(`b:text-is("${title}")`) }).first();
+const uploadAs = async (page, title, file, more = {}) => { await open(page, page === hr ? personPath : "/documents"); await send(page, line(page, title).locator(".upload-form").first(), { files: file, ...more }); };
+let personPath = "";
+await check("HR loads the recommended set, and staff see nothing until HR opens it", async () => {
+  await open(hr, "/admin/onboarding");
+  await send(hr, hr.locator("form", { has: hr.getByRole("button", { name: "Add the recommended set" }) }), {});
+  await sees(hr, "The recommended set was added.");
+  await open(meena, "/documents"); await sees(meena, "Nothing to do here yet");
+  personPath = await hr.locator("tbody tr", { hasText: "Meena Dummy" }).locator("a.btn").getAttribute("href");
+  must((await hr.locator("tbody tr", { hasText: "Dummy HR" }).count()) === 0, "The shared HR login is on the list of people");
+});
+await check("a policy with blanks cannot be published; filled in, it can", async () => {
+  await open(hr, "/admin/onboarding/policies");
+  await line(hr, "Warehouse: chemical handling and safety").getByRole("link", { name: "Open" }).click();
+  await hr.waitForURL(/policies\/\d+/);
+  const form = hr.locator("#text form.stack");
+  await send(hr, form, {}, 'button[value="publish"]');
+  await sees(hr, "Fill in every blank");
+  await send(hr, form, { body: (await form.locator("textarea").inputValue()).replace(/\[\[[^\]]*\]\]/g, "Dummy person, 00000") }, 'button[value="publish"]');
+  await sees(hr, "Published.");
+  await open(hr, "/admin/onboarding/policies");
+  await line(hr, "Attendance and leave policy").getByRole("link", { name: "Open" }).click();
+  await hr.waitForURL(/policies\/\d+/);
+  await send(hr, form, {}, 'button[value="publish"]');
+  await sees(hr, "Published.");
+  await open(meena, "/documents"); await sees(meena, "Nothing to do here yet");
+});
+await check("once open, each person gets the lines of their own department only", async () => {
+  await open(hr, "/admin/onboarding");
+  await send(hr, hr.locator("#open form"), {});
+  await sees(hr, "Staff now see their list");
+  await open(meena, "/documents"); await open(ravi, "/documents");
+  const m = await meena.locator("main").innerText(), r = await ravi.locator("main").innerText();
+  must(m.includes("Warehouse: chemical handling") && m.includes("Medical fitness certificate"), "Meena (Stores) does not get the warehouse lines");
+  must(!r.includes("Warehouse") && !r.includes("Medical fitness") && r.includes("Attendance and leave policy"), "Ravi (no department) gets the wrong lines");
+  must(!m.includes("Resume") && !m.includes("Accounts:"), "Meena gets new-joiner or Accounts lines");
+  await meena.screenshot({ path: `${TMP}/shots/documents.png`, fullPage: true });
+});
+await check("a file that is not really a photo or PDF is refused, and so is a past end date", async () => {
+  await uploadAs(meena, "PAN card", { name: "pan.pdf", mimeType: "application/pdf", buffer: Buffer.from("<html><script>1</script>") });
+  await sees(meena, "Only photos (JPG or PNG) and PDF files");
+  await uploadAs(meena, "Medical fitness certificate", pdf("fit"), { expiresOn: "2020-01-01" });
+  await sees(meena, "Please give the date it is valid until");
+});
+let panFile = "";
+await check("an uploaded paper goes to HR, comes back with a reason, and is accepted the second time", async () => {
+  await uploadAs(meena, "PAN card", png);
+  await sees(meena, "Sent to HR to check.");
+  await open(hr, "/admin/onboarding"); await sees(hr, "1 document to check");
+  await open(hr, personPath);
+  const row = line(hr, "PAN card");
+  await send(hr, row.locator("form.decide").first(), {}, 'button[value="reject"]');
+  await sees(hr, "Please write a short reason");
+  await send(hr, row.locator("form.decide").first(), { note: "Photo is dark" }, 'button[value="reject"]');
+  await open(meena, "/documents"); await sees(meena, "HR says: Photo is dark");
+  await uploadAs(meena, "PAN card", pdf("pan"));
+  await open(hr, personPath);
+  // Meena replaces it after HR opened the page: HR must not approve a copy they haven't seen.
+  await line(meena, "PAN card").locator("details summary").click();
+  await send(meena, line(meena, "PAN card").locator(".upload-form"), { files: pdf("pan two") });
+  await send(hr, row.locator("form.decide").first(), {}, 'button[value="approve"]');
+  await sees(hr, "A newer copy came in");
+  await send(hr, row.locator("form.decide").first(), {}, 'button[value="approve"]');
+  await sees(hr, "Marked as checked.");
+  await open(meena, "/documents");
+  must((await line(meena, "PAN card").locator(".upload-form").count()) === 0, "A checked paper can still be swapped");
+  panFile = await line(meena, "PAN card").locator('a[href^="/api/files/"]').getAttribute("href");
+});
+await check("only the owner and HR can open a paper", async () => {
+  const mine = await meena.request.get(panFile);
+  must(mine.status() === 200 && (await mine.text()).includes("pan two") && mine.headers()["content-type"] === "application/pdf", "Meena can't open her own paper");
+  must((await hr.request.get(panFile)).status() === 200, "HR can't open it");
+  must((await ravi.request.get(panFile)).status() === 404, "Ravi can open Meena's paper");
+  must((await fetch(`${URL_}${panFile}`, { redirect: "manual" })).status !== 200, "A signed-out visitor can open it");
+});
+await check("HR gives an appointment letter, ticks a step, and marks a paper as not needed", async () => {
+  await open(hr, personPath);
+  await send(hr, line(hr, "Appointment letter (signed copy)").locator(".upload-form").first(), { files: pdf("letter") });
+  await sees(hr, "Saved.");
+  await send(hr, line(hr, "Chemical safety induction done").locator('form:has(button[value="tick"])'), {});
+  await sees(hr, "Ticked.");
+  await line(hr, "Highest education certificate").locator(".more-actions summary").click();
+  await send(hr, line(hr, "Highest education certificate").locator('form:has(button[value="waive"])'), { note: "Lost in flood" });
+  await sees(hr, "Marked as not needed.");
+  await hr.waitForTimeout(500);
+  await hr.screenshot({ path: `${TMP}/shots/onboarding-person.png`, fullPage: true });
+  await open(meena, "/documents"); await sees(meena, "From the company");
+});
+const policyLink = (page, title) => line(page, title).locator("a.btn");
+let signedPath = "";
+await check("signing needs the person's own name and password", async () => {
+  await open(meena, "/documents");
+  signedPath = await policyLink(meena, "Warehouse: chemical handling and safety").getAttribute("href");
+  await open(meena, signedPath);
+  const sign = async (name, password) => { await meena.locator('#sign [name="agree"]').check(); await send(meena, meena.locator("#sign form"), { name, ...(password ? { password } : {}) }); };
+  await sign("Ravi Dummy", "Dummy-Meena-22"); await sees(meena, "Type your full name exactly");
+  await sign("Meena Dummy", "not-the-password"); await sees(meena, "Nothing was signed");
+  await sign("meena dummy", "Dummy-Meena-22"); await sees(meena, "Signed. Thank you.");
+  // The second one, straight after, doesn't ask for the password again.
+  await open(meena, await policyLink(meena, "Attendance and leave policy").getAttribute("href"));
+  must((await meena.locator('#sign [name="password"]').count()) === 0, "Asks for the password again straight away");
+  await sign("Meena Dummy"); await sees(meena, "Signed. Thank you.");
+  await open(meena, signedPath); await sees(meena, "Signed by Meena Dummy (V002)");
+  must((await meena.locator("#sign").count()) === 0, "Can sign twice");
+  await meena.waitForTimeout(500);
+  await meena.screenshot({ path: `${TMP}/shots/signed-policy.png`, fullPage: true });
+});
+await check("nobody can open another department's policy, a draft, or someone else's signature", async () => {
+  must((await ravi.goto(signedPath)).status() === 404, "Ravi can read the warehouse policy");
+  await open(meena, signedPath);
+  for (const id of [1, 2, 3, 4]) { await open(meena, `${signedPath}?emp=${id}`); must((await meena.locator(".signed-box").innerText()).includes("Meena Dummy"), "Sees another person's signature"); }
+  let seen = 0;
+  for (let id = 1; id <= 12; id++) if ((await ravi.goto(`/documents/policy/${id}`)).status() === 200) seen++;
+  must(seen === 1, `Ravi can open ${seen} policies, expected 1`);
+});
+await check("a new version is signed again and the old signature stays", async () => {
+  await open(hr, "/admin/onboarding/policies");
+  must((await line(hr, "Warehouse: chemical handling and safety").innerText()).includes("1 of 1 signed"), "Signed count is wrong");
+  await line(hr, "Warehouse: chemical handling and safety").getByRole("link", { name: "Open" }).click();
+  await hr.waitForURL(/policies\/\d+/);
+  await send(hr, hr.locator('form:has(button:text("Change it"))'), {});
+  await send(hr, hr.locator("#text form.stack"), { changeNote: "New spill kit place" }, 'button[value="publish"]');
+  await sees(hr, "Published.");
+  await open(meena, "/documents"); await sees(meena, "This is a new version.");
+  await open(meena, signedPath); await sees(meena, "Signed by Meena Dummy");
+});
+await check("HR can download all signatures", async () => {
+  const t = await (await hr.request.get("/api/export/signoffs")).text();
+  must((t.match(/V002/g) ?? []).length === 2 && t.includes("Warehouse: chemical handling and safety"), "The signature list is wrong");
+});
+await check("the full backup has the uploaded papers", async () => {
+  const { gunzipSync } = await import("node:zlib");
+  const r = await hr.request.get("/api/export/backup");
+  const sql = gunzipSync(await r.body()).toString();
+  must(sql.includes(Buffer.from("% pan two").toString("hex")) && sql.includes("PostgreSQL database dump complete"), "Backup is incomplete");
+});
+
 console.log("\nPrivacy");
 await check("an employee cannot open someone else's slip", async () => {
   for (const id of [1, 2, 3, 4]) {
@@ -382,11 +522,11 @@ await check("an employee cannot open someone else's slip", async () => {
   }
 });
 await check("an employee cannot open any HR page or download", async () => {
-  for (const p of ["/admin/employees", "/admin/payroll", "/admin/payroll/payment", "/admin/reports", "/admin/setup", "/admin/email", "/admin/phone-punch", "/approvals"]) {
+  for (const p of ["/admin/employees", "/admin/payroll", "/admin/payroll/payment", "/admin/reports", "/admin/setup", "/admin/email", "/admin/phone-punch", "/admin/onboarding", "/admin/onboarding/checklist", "/admin/onboarding/policies", "/admin/onboarding/policies/1", personPath, "/approvals"]) {
     await open(meena, p);
     must(at(meena) === "/", `Employee reached ${p}`);
   }
-  for (const p of ["salary", "salary-structures", "salary-extras", "opening-balances", "tally", "backup"]) {
+  for (const p of ["salary", "salary-structures", "salary-extras", "opening-balances", "tally", "backup", "signoffs"]) {
     const r = await meena.request.get(`/api/export/${p}?month=${month}`);
     must(r.status() === 403, `/api/export/${p} answered ${r.status()} to an employee`);
   }
@@ -395,8 +535,8 @@ await check("an employee cannot open any HR page or download", async () => {
 console.log("\nPhone (390 px wide)");
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 for (const [who, login, password, paths] of [
-  ["employee", "ravi", "Dummy-Ravi-22", ["/", "/attendance", "/attendance/report", "/leave", "/salary", `/salary/${month}`, "/visits", "/password"]],
-  ["HR", "ADMIN", ADMIN, ["/", "/approvals", "/admin/employees", "/admin/reports", "/admin/payroll", "/admin/payroll/payment", "/admin/email", "/admin/setup", "/admin/phone-punch"]],
+  ["employee", "ravi", "Dummy-Ravi-22", ["/", "/attendance", "/attendance/report", "/leave", "/salary", `/salary/${month}`, "/visits", "/documents", "/password"]],
+  ["HR", "ADMIN", ADMIN, ["/", "/approvals", "/admin/employees", "/admin/reports", "/admin/payroll", "/admin/payroll/payment", "/admin/email", "/admin/setup", "/admin/phone-punch", "/admin/onboarding", "/admin/onboarding/checklist", "/admin/onboarding/policies", "/admin/onboarding/policies/1", personPath]],
 ]) {
   await check(`every ${who} page opens and fits the screen`, async () => {
     const page = await person(phone);

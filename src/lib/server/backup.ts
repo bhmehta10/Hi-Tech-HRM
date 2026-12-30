@@ -1,6 +1,7 @@
 // Database backup made inside the app (pg_dump, gzipped): emailed every night so a copy
 // lives outside the server, and downloadable from Setup at any time.
 import { spawn } from "node:child_process";
+import { Readable } from "node:stream";
 import { createGzip } from "node:zlib";
 import { prisma } from "./db";
 import { companyProfile } from "./company";
@@ -13,10 +14,28 @@ function dumpUrl() {
   return url.split("?")[0];
 }
 
-/** A plain-SQL dump of the whole database, gzipped. Restore with: gunzip -c file | psql */
+const DUMP = ["--clean", "--if-exists", "--no-owner"];
+
+/** Everything, uploaded documents included, for "Download backup". Sent as it is made, because it can be
+ *  bigger than the server's memory. If pg_dump fails halfway the download breaks off instead of looking complete. */
+export function fullBackupStream(): ReadableStream<Uint8Array> {
+  const dump = spawn("pg_dump", [...DUMP, `--dbname=${dumpUrl()}`]);
+  const gzip = createGzip();
+  let stderr = "";
+  dump.stderr.on("data", (d) => (stderr += d));
+  dump.on("error", (e) => gzip.destroy(new Error(`Could not run pg_dump: ${e.message}`)));
+  dump.stdout.pipe(gzip, { end: false });
+  dump.on("close", (code) => (code === 0 ? gzip.end() : gzip.destroy(new Error(`pg_dump failed: ${stderr.trim().split("\n").pop() ?? code}`))));
+  gzip.on("error", (e) => console.error("[backup]", e.message));
+  gzip.on("close", () => dump.exitCode === null && dump.kill());
+  return Readable.toWeb(gzip) as ReadableStream<Uint8Array>;
+}
+
+/** For the nightly email: a gzipped plain-SQL dump without the contents of uploaded documents, which would
+ *  make it too big to send and would put identity papers in a mailbox. Restore with: gunzip -c file | psql */
 export function makeBackup(): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const dump = spawn("pg_dump", ["--clean", "--if-exists", "--no-owner", `--dbname=${dumpUrl()}`]);
+    const dump = spawn("pg_dump", [...DUMP, '--exclude-table-data=public."StoredFile"', `--dbname=${dumpUrl()}`]);
     const gzip = createGzip();
     const chunks: Buffer[] = [];
     let stderr = "";
@@ -55,7 +74,7 @@ export async function emailBackup(today: string, force = false) {
       const r = await sendMail({
         to: backupRecipient(p),
         subject: `HRM backup ${today}`,
-        text: `Attached is today's copy of the whole HRM database (${size(file.length)}). Keep these emails: if the server is ever lost, the HRM can be rebuilt from the latest one.`,
+        text: `Attached is today's copy of the HRM database (${size(file.length)}). Documents that people uploaded are not in it: use "Download backup" once a month for a full copy. Keep these emails: if the server is ever lost, the HRM can be rebuilt from the latest one.`,
         attachments: [{ filename: backupName(today), content: file, contentType: "application/gzip" }],
       }, p);
       ok = r.ok;

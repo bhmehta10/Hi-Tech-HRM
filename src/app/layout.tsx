@@ -63,10 +63,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     { href: "/salary", label: "Salary slips", icon: "rupee", primary: !canApprove },
     { href: "/visits", label: "Customer visits", icon: "briefcase" },
     ...(canApprove ? [{ href: "/approvals", label: "Approvals", icon: "check", primary: true }] : []),
+    { href: "/documents", label: "Documents and policies", icon: "file" },
     { href: "/password", label: "My password", icon: "lock" },
     ...(isAdmin
       ? [
           { href: "/admin/employees", label: "Employees", icon: "users", group: "Manage" },
+          { href: "/admin/onboarding", label: "Onboarding", icon: "shield", group: "Manage" },
           { href: "/admin/reports", label: "Reports", icon: "chart", group: "Manage" },
           { href: "/admin/payroll", label: "Salary", icon: "rupee", group: "Manage" },
           { href: "/admin/email", label: "Email and backup", icon: "mail", group: "Manage" },

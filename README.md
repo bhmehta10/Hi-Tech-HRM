@@ -77,6 +77,18 @@ switching off password sign-in for SMTP; any other provider can use plain SMTP. 
 
 People get emails only if their employee record has an email address (Employees > "Change email, shift, department or probation").
 
+## Onboarding, documents and policy sign-off
+
+**Manage > Onboarding** holds one checklist per person: papers they upload, letters HR gives them, steps HR ticks off, and
+policies they sign. Each line and policy is for everyone or for chosen departments, and can be for new joiners only. HR loads
+a recommended set (`src/lib/domain/onboarding-defaults.ts`), edits it, publishes the policies, then opens it to staff.
+
+- Files (JPG, PNG, PDF) are stored in the database (`StoredFile`), readable only by their owner and HR admins. Each time HR
+  opens one it is written to the audit log.
+- A published policy version never changes. A signature keeps the person's typed name, time, address, device and the SHA-256
+  of the text, after they enter their password again. A new version is signed again by everyone.
+- Rules and due dates are in `src/lib/domain/onboarding.ts`.
+
 ## Tally export
 
 **Reports → Download for Tally (CSV)** gives one row per employee with paid days, LOP days,
@@ -116,6 +128,6 @@ Stack: Next.js 15 (App Router, server actions), TypeScript, Prisma, PostgreSQL. 
 
 ## Not in version 1 yet
 
-Salary calculation and statutory files (PF ECR, ESI, PT, TDS), document vault screens, MIS
-dashboards, email notifications, multi-level approvals, and the sandwich leave rule. The data
-model already has room for documents and audit history.
+Salary calculation and statutory files (PF ECR, ESI, PT, TDS), MIS
+dashboards, multi-level approvals, and the sandwich leave rule. The data
+model already has room for audit history.

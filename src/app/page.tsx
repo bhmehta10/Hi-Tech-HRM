@@ -11,6 +11,7 @@ import { PhonePunch } from "@/components/PhonePunch";
 import { todaysPhonePunches } from "@/lib/server/location-punch";
 import { istDateTime } from "@/lib/domain/time";
 import { reportBanner } from "@/lib/server/attendance-report";
+import { checklistOf, isOpenToStaff, onboardingDates } from "@/lib/server/onboarding";
 import { InstallApp } from "@/components/InstallApp";
 
 const ORDER: Record<string, number> = { NOT_IN_YET: 0, AT_WORK: 1, PRESENT: 2, HALF_DAY: 3, LEAVE: 4, WEEKLY_OFF: 5, HOLIDAY: 6 };
@@ -57,6 +58,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   }
 
   const report = await reportBanner(user.id, today);
+  const onboarding = isOpenToStaff(await onboardingDates()) ? await checklistOf(user.id) : null;
+  const toCheck = user.role === "ADMIN" ? await prisma.employeeItem.count({ where: { status: "PENDING", employee: { active: true, noChecklist: false }, item: { active: true } } }) : 0;
   const hour = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }));
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   // A used-up probation balance means nothing to confirmed staff, so it is left off.
@@ -72,6 +75,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
           {report.open ? `: ${report.open} day${report.open === 1 ? "" : "s"} to look at` : ""}. <Link href={`/attendance/report?month=${report.month}`}>Open my report</Link>
         </Alert>
       )}
+
+      {onboarding && onboarding.mine > 0 && (
+        <Alert kind={onboarding.overdue ? "warn" : "info"}>
+          {onboarding.mine} thing{onboarding.mine === 1 ? "" : "s"} to finish: papers to upload or policies to sign. <Link href="/documents">Open my list</Link>
+        </Alert>
+      )}
+      {toCheck > 0 && <Alert kind="info">{toCheck} uploaded document{toCheck === 1 ? "" : "s"} to check. <Link href="/admin/onboarding">Open Onboarding</Link></Alert>}
 
       <div className="card hero">
         <h2>Your day</h2>

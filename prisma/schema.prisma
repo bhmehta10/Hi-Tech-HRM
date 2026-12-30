@@ -34,9 +34,11 @@ enum RequestStatus {
 }
 
 model Department {
-  id        Int        @id @default(autoincrement())
-  name      String     @unique
-  employees Employee[]
+  id             Int             @id @default(autoincrement())
+  name           String          @unique
+  employees      Employee[]
+  checklistItems ChecklistItem[]
+  policies       Policy[]
 }
 
 model Shift {
@@ -70,46 +72,48 @@ model Shift {
 }
 
 model Employee {
-  id              Int         @id @default(autoincrement())
-  code            String      @unique
-  name            String
-  email           String?     @unique
+  id                 Int         @id @default(autoincrement())
+  code               String      @unique
+  name               String
+  email              String?     @unique
   /// What the person types to sign in: their first name in lowercase, made unique (see login-name.ts)
-  loginName       String?     @unique
-  phone           String?
-  role            Role        @default(EMPLOYEE)
-  passwordHash    String
+  loginName          String?     @unique
+  phone              String?
+  role               Role        @default(EMPLOYEE)
+  passwordHash       String
   /// True after an HR admin sets or resets the password: the employee picks their own at next sign-in
-  mustChangePassword Boolean  @default(true)
+  mustChangePassword Boolean     @default(true)
   /// Wrong passwords in a row, and until when sign-in is locked (see sign-in-limit.ts)
-  failedLogins    Int         @default(0)
-  lockedUntil     DateTime?
-  joinDate        DateTime    @db.Date
+  failedLogins       Int         @default(0)
+  lockedUntil        DateTime?
+  joinDate           DateTime    @db.Date
   /// Probation length from joinDate; the Director can extend it
-  probationMonths Int         @default(6)
-  active          Boolean     @default(true)
+  probationMonths    Int         @default(6)
+  active             Boolean     @default(true)
   /// User ID / PIN enrolled on the biometric device
-  deviceUserId    String?     @unique
+  deviceUserId       String?     @unique
   /// May punch in and out from their phone when standing at a work site (warehouse staff)
-  locationPunch   Boolean     @default(false)
+  locationPunch      Boolean     @default(false)
   /// Salary slip details, filled from the salary structure upload
-  designation     String?
+  designation        String?
   /// "M" or "F"; decides the professional tax slab
-  gender          String?
-  pan             String?
-  uan             String?
-  esiNumber       String?
-  bankAccount     String?
-  bankIfsc        String?
+  gender             String?
+  pan                String?
+  uan                String?
+  esiNumber          String?
+  bankAccount        String?
+  bankIfsc           String?
   /// Name of this person's ledger in Tally, when it differs from their name here
-  tallyLedger     String?
-  departmentId    Int?
-  department      Department? @relation(fields: [departmentId], references: [id])
-  shiftId         Int
-  shift           Shift       @relation(fields: [shiftId], references: [id])
-  managerId       Int?
-  manager         Employee?   @relation("Reports", fields: [managerId], references: [id])
-  reports         Employee[]  @relation("Reports")
+  tallyLedger        String?
+  /// Not a person on the onboarding checklist (e.g. the shared HR admin login)
+  noChecklist        Boolean     @default(false)
+  departmentId       Int?
+  department         Department? @relation(fields: [departmentId], references: [id])
+  shiftId            Int
+  shift              Shift       @relation(fields: [shiftId], references: [id])
+  managerId          Int?
+  manager            Employee?   @relation("Reports", fields: [managerId], references: [id])
+  reports            Employee[]  @relation("Reports")
 
   attendance        AttendanceDay[]
   leaveRequests     LeaveRequest[]     @relation("LeaveApplicant")
@@ -117,7 +121,8 @@ model Employee {
   leaveLedger       LeaveLedger[]
   regularisations   Regularisation[]   @relation("RegApplicant")
   regApprovals      Regularisation[]   @relation("RegApprover")
-  documents         EmployeeDocument[]
+  checklist         EmployeeItem[]
+  policySignoffs    PolicySignoff[]
   compOffClaims     CompOffClaim[]     @relation("CompOffApplicant")
   compOffApprovals  CompOffClaim[]     @relation("CompOffApprover")
   salaryStructures  SalaryStructure[]
@@ -173,14 +178,14 @@ model RawPunch {
 
 /// A place (e.g. the warehouse) where allowed employees may punch from their phone.
 model WorkSite {
-  id           Int      @id @default(autoincrement())
-  name         String   @unique
-  latitude     Float
-  longitude    Float
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  latitude  Float
+  longitude Float
   /// A punch counts only within this many metres of the point
-  radiusM      Int      @default(150)
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now())
+  radiusM   Int      @default(150)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
 }
 
 model AttendanceDay {
@@ -319,16 +324,128 @@ model AttendanceReport {
   @@unique([employeeId, month])
 }
 
-model EmployeeDocument {
-  id         Int       @id @default(autoincrement())
+/// UPLOAD: the employee uploads it. ISSUE: HR uploads it for the employee (e.g. appointment letter).
+/// TASK: HR ticks it off (e.g. safety induction).
+enum ChecklistKind {
+  UPLOAD
+  ISSUE
+  TASK
+}
+
+enum ItemStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WAIVED
+}
+
+/// One line of the onboarding checklist. HR edits these on Onboarding > Checklist.
+model ChecklistItem {
+  id          Int            @id @default(autoincrement())
+  kind        ChecklistKind
+  title       String         @unique
+  help        String         @default("")
+  /// True = every department; otherwise only the departments listed (none listed = nobody)
+  everyone    Boolean        @default(true)
+  departments Department[]
+  /// Only for people who joined on or after CompanyProfile.onboardingNewFrom
+  newOnly     Boolean        @default(false)
+  required    Boolean        @default(true)
+  /// Days after joining (or after the checklist opened) to finish it
+  dueDays     Int            @default(7)
+  /// The document runs out (licence, medical certificate), so its end date is asked for
+  hasExpiry   Boolean        @default(false)
+  active      Boolean        @default(true)
+  sort        Int            @default(0)
+  createdAt   DateTime       @default(now())
+  answers     EmployeeItem[]
+}
+
+/// One person's answer to one checklist line. No row = not done yet.
+model EmployeeItem {
+  id           Int           @id @default(autoincrement())
+  employeeId   Int
+  employee     Employee      @relation(fields: [employeeId], references: [id])
+  itemId       Int
+  item         ChecklistItem @relation(fields: [itemId], references: [id])
+  status       ItemStatus    @default(PENDING)
+  /// Why HR sent it back, or why it isn't needed
+  note         String?
+  expiresOn    DateTime?     @db.Date
+  uploadedById Int?
+  /// Changes with every upload, so HR can only approve the copy they looked at
+  uploadedAt   DateTime      @default(now())
+  decidedById  Int?
+  decidedAt    DateTime?
+  files        StoredFile[]
+
+  @@unique([employeeId, itemId])
+  @@index([status])
+}
+
+/// Uploaded files, kept in the database so they are private and in the full backup.
+/// The emailed nightly backup leaves this table's contents out (see backup.ts).
+model StoredFile {
+  id              Int            @id @default(autoincrement())
+  employeeItemId  Int?
+  employeeItem    EmployeeItem?  @relation(fields: [employeeItemId], references: [id], onDelete: Cascade)
+  policyVersionId Int?           @unique
+  policyVersion   PolicyVersion? @relation(fields: [policyVersionId], references: [id], onDelete: Cascade)
+  name            String
+  mime            String
+  size            Int
+  sha256          String
+  data            Bytes
+  createdAt       DateTime       @default(now())
+
+  @@index([employeeItemId])
+}
+
+/// A company policy or form that people read and sign off.
+model Policy {
+  id          Int             @id @default(autoincrement())
+  title       String          @unique
+  everyone    Boolean         @default(true)
+  departments Department[]
+  dueDays     Int             @default(7)
+  active      Boolean         @default(true)
+  sort        Int             @default(0)
+  versions    PolicyVersion[]
+}
+
+/// Text of a policy. Can be edited until published, never after: a change makes a new version to sign.
+model PolicyVersion {
+  id            Int             @id @default(autoincrement())
+  policyId      Int
+  policy        Policy          @relation(fields: [policyId], references: [id])
+  number        Int
+  title         String
+  body          String
+  changeNote    String?
+  file          StoredFile?
+  /// SHA-256 of the title, text and attached PDF, fixed when published
+  hash          String?
+  publishedAt   DateTime?
+  publishedById Int?
+  signoffs      PolicySignoff[]
+
+  @@unique([policyId, number])
+}
+
+/// Proof that a person signed one version: who, when, from where, and exactly which text.
+model PolicySignoff {
+  id         Int           @id @default(autoincrement())
   employeeId Int
-  employee   Employee  @relation(fields: [employeeId], references: [id])
-  docType    String // Aadhaar, PAN, Offer letter ...
-  fileName   String
-  storedPath String
-  expiresOn  DateTime? @db.Date
-  verified   Boolean   @default(false)
-  uploadedAt DateTime  @default(now())
+  employee   Employee      @relation(fields: [employeeId], references: [id])
+  versionId  Int
+  version    PolicyVersion @relation(fields: [versionId], references: [id])
+  signedName String
+  signedAt   DateTime      @default(now())
+  hash       String
+  ip         String?
+  userAgent  String?
+
+  @@unique([employeeId, versionId])
 }
 
 model AuditLog {
@@ -378,16 +495,16 @@ model SalaryAdjustment {
 
 /// A month's salary calculation. Employees see their slips once it is published.
 model PayrollRun {
-  id           Int       @id @default(autoincrement())
-  month        String    @unique // "YYYY-MM"
-  calculatedAt DateTime  @default(now())
-  calculatedBy Int
-  publishedAt  DateTime?
-  publishedBy  Int?
+  id            Int       @id @default(autoincrement())
+  month         String    @unique // "YYYY-MM"
+  calculatedAt  DateTime  @default(now())
+  calculatedBy  Int
+  publishedAt   DateTime?
+  publishedBy   Int?
   /// When the salary payment file for Tally was last downloaded, to stop a second import paying twice
   paymentFileAt DateTime?
   paymentFileBy Int?
-  payslips     Payslip[]
+  payslips      Payslip[]
 }
 
 model Payslip {
@@ -408,78 +525,86 @@ model Payslip {
 
 /// Company details printed on salary slips. One row (id 1), edited on the Setup page.
 model CompanyProfile {
-  id             Int      @id @default(1)
-  name           String   @default("Hi-Tech Chemicals Converters Pvt. Ltd.")
-  address        String   @default("")
-  phone          String?
-  email          String?
-  website        String?
-  cin            String?
-  gstin          String?
-  pan            String?
-  tan            String?
+  id                    Int       @id @default(1)
+  name                  String    @default("Hi-Tech Chemicals Converters Pvt. Ltd.")
+  address               String    @default("")
+  phone                 String?
+  email                 String?
+  website               String?
+  cin                   String?
+  gstin                 String?
+  pan                   String?
+  tan                   String?
   /// EPFO establishment code
-  pfCode         String?
+  pfCode                String?
   /// ESIC employer code
-  esiCode        String?
+  esiCode               String?
   /// Maharashtra professional tax registration (PTRC) number
-  ptrc           String?
-  signatoryName  String?
-  signatoryTitle String?
+  ptrc                  String?
+  signatoryName         String?
+  signatoryTitle        String?
   /// How email is sent: "M365" (Microsoft Graph, app registration) or "SMTP"
-  mailMethod     String   @default("M365")
+  mailMethod            String    @default("M365")
   /// Microsoft 365: Entra app registration with the Mail.Send application permission
-  msTenantId     String?
-  msClientId     String?
-  msClientSecret String?
+  msTenantId            String?
+  msClientId            String?
+  msClientSecret        String?
   /// SMTP alternative (any other mail provider)
-  smtpHost       String?
-  smtpPort       Int?
-  smtpUser       String?
-  smtpPass       String?
+  smtpHost              String?
+  smtpPort              Int?
+  smtpUser              String?
+  smtpPass              String?
   /// Address shown as the sender; defaults to smtpUser
-  mailFrom       String?
+  mailFrom              String?
   /// Send request / decision / morning summary emails
-  alertsOn       Boolean  @default(true)
+  alertsOn              Boolean   @default(true)
   /// Where the nightly database backup is emailed; empty = not emailed
-  backupEmail    String?
+  backupEmail           String?
   /// "YYYY-MM-DD" (IST) of the last morning summary / emailed backup, so each goes once a day
-  lastDigestOn   String?
-  lastBackupOn   String?
-  lastBackupNote String?
+  lastDigestOn          String?
+  lastBackupOn          String?
+  lastBackupNote        String?
   /// "YYYY-MM" last worked out afresh for the monthly attendance report
-  lastReportMonth String?
+  lastReportMonth       String?
+  /// Onboarding checklist: opened to staff on this day (empty = only HR sees it)
+  onboardingOpenOn      DateTime? @db.Date
+  /// People who joined on or after this day also get the new-joiner lines
+  onboardingNewFrom     DateTime? @db.Date
+  /// When everyone who joined earlier should be finished
+  onboardingExistingDue DateTime? @db.Date
+  /// "YYYY-MM-DD" (IST) of the last weekly onboarding reminder
+  lastOnboardingOn      String?
   /// Salary payment file for Tally: the bank ledger salaries are paid from, exactly as named in Tally
-  tallyBankLedger   String?
+  tallyBankLedger       String?
   /// One ledger all salaries are paid against (e.g. "Salary Payable"); empty = each person's own ledger
-  tallySalaryLedger String?
-  tallyVoucherType  String  @default("Payment")
+  tallySalaryLedger     String?
+  tallyVoucherType      String    @default("Payment")
   /// NEFT, IMPS or RTGS; empty = Tally picks by its own bank ledger setting
-  tallyTransferMode String?
-  updatedAt      DateTime @updatedAt
+  tallyTransferMode     String?
+  updatedAt             DateTime  @updatedAt
 }
 
 /// A salesperson out on a customer visit (on duty, away from the office). Once approved, the time
 /// counts as worked: no absent, late, half day or missed punch for it, and no leave or permission used.
 model CustomerVisit {
-  id           Int           @id @default(autoincrement())
-  employeeId   Int
-  employee     Employee      @relation("VisitApplicant", fields: [employeeId], references: [id])
-  date         DateTime      @db.Date
+  id          Int           @id @default(autoincrement())
+  employeeId  Int
+  employee    Employee      @relation("VisitApplicant", fields: [employeeId], references: [id])
+  date        DateTime      @db.Date
   /// True for the whole working day; otherwise fromTime to toTime ("HH:MM")
-  fullDay      Boolean       @default(false)
-  fromTime     String?
-  toTime       String?
-  customer     String
-  place        String?
-  purpose      String
-  status       RequestStatus @default(PENDING)
-  approverId   Int?
-  approver     Employee?     @relation("VisitApprover", fields: [approverId], references: [id])
-  decidedAt    DateTime?
+  fullDay     Boolean       @default(false)
+  fromTime    String?
+  toTime      String?
+  customer    String
+  place       String?
+  purpose     String
+  status      RequestStatus @default(PENDING)
+  approverId  Int?
+  approver    Employee?     @relation("VisitApprover", fields: [approverId], references: [id])
+  decidedAt   DateTime?
   /// HR admin who entered it for the employee (approved straight away)
-  enteredById  Int?
-  createdAt    DateTime      @default(now())
+  enteredById Int?
+  createdAt   DateTime      @default(now())
 
   @@index([employeeId, date])
   @@index([date])

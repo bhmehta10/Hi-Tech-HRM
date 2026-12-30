@@ -105,8 +105,40 @@ export async function changeOwnPassword(userId: number, current: string, next: s
   return "ok";
 }
 
+const CONFIRM_COOKIE = "hrm_confirm";
+const CONFIRM_MINUTES = 15;
+
+/** Asks the signed-in person for their password again before they sign something, so a phone left
+ *  unlocked is not enough. Wrong tries count towards the same lock as sign-in. */
+export async function confirmPassword(userId: number, password: string): Promise<LoginResult> {
+  const emp = await prisma.employee.findFirst({ where: { id: userId, active: true } });
+  if (!emp || !password) return "wrong";
+  const attempt = await countTry(emp.id);
+  if (attempt === "locked") return "locked";
+  if (!(await bcrypt.compare(password, emp.passwordHash))) return attempt === "last" ? "locked" : "wrong";
+  await clearTries(emp.id);
+  const token = await new SignJWT({ use: "confirm", pv: passwordStamp(emp.passwordHash) })
+    .setProtectedHeader({ alg: "HS256" }).setSubject(String(emp.id)).setIssuedAt().setExpirationTime(`${CONFIRM_MINUTES}m`).sign(secret());
+  (await cookies()).set(CONFIRM_COOKIE, token, { httpOnly: true, sameSite: "strict", secure: process.env.COOKIE_SECURE === "true", maxAge: CONFIRM_MINUTES * 60, path: "/" });
+  return "ok";
+}
+
+/** True for a few minutes after confirmPassword, so signing several policies asks only once. */
+export async function recentlyConfirmed(userId: number) {
+  const token = (await cookies()).get(CONFIRM_COOKIE)?.value;
+  if (!token) return false;
+  try {
+    const { payload } = await jwtVerify(token, secret());
+    const emp = await prisma.employee.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+    return payload.use === "confirm" && payload.sub === String(userId) && payload.pv === passwordStamp(emp?.passwordHash ?? "");
+  } catch {
+    return false;
+  }
+}
+
 export async function logout() {
   (await cookies()).delete(COOKIE);
+  (await cookies()).delete(CONFIRM_COOKIE);
 }
 
 /** The signed-in person, checked against the database once per request: someone switched off,

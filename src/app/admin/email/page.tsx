@@ -106,7 +106,8 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
           <li><b>Morning summary at {MORNING_SUMMARY_AT}</b> on working days, to HR admins: who is not in yet, who came late, who is on leave, yesterday&apos;s missed punches, waiting approvals, and whether the fingerprint machine is offline.</li>
           <li><b>Missed punch reminder:</b> each person with a missed punch the day before gets their own email asking them to correct it.</li>
           <li><b>Monthly attendance report</b> on the 1st at {REPORT_AT}: each person gets their own last month, with missed punches, late marks, half days and absences on top. Anyone who has not answered gets a reminder on the {CORRECTIONS_UNTIL_DAY}rd.</li>
-          <li><b>Backup</b> of the whole HRM every night after {BACKUP_AT}.</li>
+          <li><b>Documents and policies:</b> each person hears when a document is sent back or a new policy needs signing, and gets a list of what is still open on Mondays. HR gets a summary.</li>
+          <li><b>Backup</b> of the HRM every night after {BACKUP_AT}, without the documents people uploaded.</li>
         </ul>
         {adminsWithout.length > 0 && (
           <Alert kind="warn">
@@ -186,6 +187,7 @@ export default async function EmailPage({ searchParams }: { searchParams: Promis
           <p className="sub">A full copy of the HRM (employees, punches, leave, salary). Keep the emails or downloads somewhere other than the server, such as the office PC.</p>
           <p style={{ margin: "0 0 12px" }}>{p.lastBackupNote ? <>Last nightly backup: {p.lastBackupNote}</> : <span className="muted">No backup has been emailed yet.</span>}</p>
           <div className="row">
+            <p className="muted" style={{ flex: "1 0 100%", margin: 0 }}>Download backup holds everything, including uploaded documents. Take one every month and keep it somewhere safe and private.</p>
             <a className="btn" href="/api/export/backup"><Icon name="download" />Download backup</a>
             <form action={backupNow}><button className="secondary" disabled={!ready}><Icon name="upload" />Email a backup now</button></form>
           </div>

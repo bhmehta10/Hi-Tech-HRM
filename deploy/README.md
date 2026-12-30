@@ -67,7 +67,8 @@ while attached, avoids that).
   succeeds. Log: `/var/log/hrm-update.log`.
   Check the timers with `systemctl list-timers 'hrm-*'`.
 - **Backups**: nightly at 02:30 IST into `/opt/hrm/backups` (last 14 days kept).
-  Log: `/var/log/hrm-backup.log`.
+  Log: `/var/log/hrm-backup.log`. These hold everything, including uploaded documents.
+  The emailed nightly backup leaves uploaded documents out; **Email and backup > Download backup** has them.
 - **Settings and passwords** live in `/opt/hrm/.env` on the server (never in GitHub).
 - **First-login details** are saved in `/root/hrm-first-login.txt`.
 

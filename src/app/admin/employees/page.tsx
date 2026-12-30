@@ -281,7 +281,7 @@ export default async function EmployeesPage({ searchParams }: {
       <div className="card" id="add">
         <CardHead icon="plus" title="Add employee" />
         <p className="sub">The device user ID is the number the person is enrolled under on the fingerprint machine.</p>
-        {msg === "added" && <Alert>Employee added.</Alert>}
+        {msg === "added" && <Alert>Employee added. Next: their joining checklist, under <a href="/admin/onboarding?show=new">Onboarding</a>.</Alert>}
         {msg === "invalid" && <Alert kind="error">Please check the fields. The password needs 8 or more characters.</Alert>}
         {msg === "duplicate" && <Alert kind="error">That code, email or device ID is already used.</Alert>}
         <form action={addEmployee} className="fields">

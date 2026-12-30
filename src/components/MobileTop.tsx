@@ -9,6 +9,9 @@ const EXTRA: Record<string, string> = {
   "/admin/phone-punch": "Phone punch",
   "/salary/": "Salary slip",
   "/admin/employees/": "Employee",
+  "/admin/onboarding/person/": "Employee",
+  "/admin/onboarding/policies/": "Policy",
+  "/documents/policy/": "Policy",
 };
 
 /**
